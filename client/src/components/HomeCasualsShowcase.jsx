@@ -16,7 +16,7 @@ function galleryOf(product) {
   return [FALLBACK_IMG];
 }
 
-function InteractiveCard({ product, onQuickView }) {
+function InteractiveCard({ product }) {
   const { wishlist, toggleWish } = useShop();
   const saved = wishlist.includes(product.id);
   const gallery = galleryOf(product);
@@ -49,12 +49,11 @@ function InteractiveCard({ product, onQuickView }) {
           {saved ? "♥" : "♡"}
         </button>
 
-        {/* Full rectangular product image; clicking opens Quick View. */}
-        <button
-          type="button"
+        {/* Full rectangular product image; clicking opens the product page. */}
+        <Link
+          to={`/product/${product.id}`}
           className="home-casual-circle"
-          onClick={() => onQuickView(product)}
-          aria-label={`Quick view ${product.name}`}
+          aria-label={`View ${product.name}`}
         >
           <StudioProductImage
             src={src}
@@ -65,8 +64,7 @@ function InteractiveCard({ product, onQuickView }) {
             zoomScale={1.55}
             loading="lazy"
           />
-          <span className="home-casual-circle-hint">Quick view</span>
-        </button>
+        </Link>
 
         {gallery.length > 1 && (
           <div className="home-casual-dots" aria-label="Switch photo">
@@ -129,9 +127,9 @@ function InteractiveCard({ product, onQuickView }) {
           )}
         </div>
 
-        <button type="button" className="home-casual-qv-btn" onClick={() => onQuickView(product)}>
-          Quick view & full photo
-        </button>
+        <Link to={`/product/${product.id}`} className="home-casual-qv-btn">
+          View product
+        </Link>
       </div>
     </article>
   );
@@ -290,7 +288,6 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
   const [filter, setFilter] = useState("all");
   const [mode, setMode] = useState("grid"); // "grid" (default 2 rows = 8 items) | "slider"
   const [page, setPage] = useState(1);
-  const [quickProduct, setQuickProduct] = useState(null);
   const trackRef = useRef(null);
 
   const filterOptions = useMemo(() => {
@@ -464,7 +461,7 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
         >
           {filtered.map((product) => (
             <div key={product.id} className="home-casuals-slide">
-              <InteractiveCard product={product} onQuickView={setQuickProduct} />
+              <InteractiveCard product={product} />
             </div>
           ))}
         </div>
@@ -473,12 +470,10 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
       {filtered.length > 0 && mode === "grid" && (
         <div className="product-grid home-casuals-grid">
           {gridItems.map((product) => (
-            <InteractiveCard key={product.id} product={product} onQuickView={setQuickProduct} />
+            <InteractiveCard key={product.id} product={product} />
           ))}
         </div>
       )}
-
-      {quickProduct && <QuickViewModal product={quickProduct} onClose={() => setQuickProduct(null)} />}
     </section>
   );
 }

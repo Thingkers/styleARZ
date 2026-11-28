@@ -9940,6 +9940,10 @@ label.inv-photo-frame:hover {
   text-decoration: line-through;
 }
 .home-casual-qv-btn {
+  display: block;
+  box-sizing: border-box;
+  text-align: center;
+  text-decoration: none;
   margin-top: 0.25rem;
   width: 100%;
   padding: 0.5rem 0.75rem;
