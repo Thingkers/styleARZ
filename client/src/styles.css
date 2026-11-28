@@ -10294,3 +10294,160 @@ label.inv-photo-frame:hover {
     display: none;
   }
 }
+
+/* Admin Online Orders & Delivery */
+.admin-orders-wrap {
+  display: grid;
+  gap: 1rem;
+}
+.admin-orders-search {
+  min-width: min(280px, 100%);
+}
+.admin-orders-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.admin-order-card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.9rem;
+}
+.admin-order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.admin-order-id {
+  font-size: 1.02rem;
+  margin-right: 0.55rem;
+}
+.admin-order-pay {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(255, 102, 0, 0.12);
+  color: var(--brand);
+}
+.admin-order-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.admin-order-total {
+  font-size: 1.1rem;
+}
+.admin-order-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.admin-order-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.admin-order-delivery,
+.admin-order-items {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.8rem 0.9rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.admin-order-delivery p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.admin-order-subhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.admin-order-phone {
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: none;
+}
+.admin-order-phone:hover {
+  text-decoration: underline;
+}
+.admin-order-addr {
+  line-height: 1.45;
+  color: var(--ink);
+}
+.admin-order-note {
+  margin-top: 0.2rem !important;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 102, 0, 0.08);
+  font-size: 0.84rem !important;
+}
+.admin-order-courier {
+  margin-top: 0.4rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.admin-order-courier input {
+  width: 100%;
+  font-size: 0.84rem;
+}
+.admin-order-items ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.admin-order-items li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.86rem;
+}
+.admin-order-items li img {
+  width: 38px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #e8e4dc;
+}
+.admin-order-items li strong {
+  display: block;
+}
+.admin-order-items li > span {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+@media (max-width: 840px) {
+  .admin-order-grid {
+    grid-template-columns: 1fr;
+  }
+}

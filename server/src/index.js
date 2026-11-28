@@ -350,20 +350,23 @@ app.post("/api/orders", async (req, res) => {
   if (priced.error) return fail(res, 400, priced.error);
   const name = String(req.body.name || "").trim();
   const email = cleanEmail(req.body.email);
+  const phone = String(req.body.phone || "").trim();
   const address = String(req.body.address || "").trim();
   const city = String(req.body.city || "").trim();
   const country = String(req.body.country || "").trim();
-  const paymentMethod = String(req.body.paymentMethod || "card").toLowerCase();
-  if (!["card", "cod"].includes(paymentMethod)) {
-    return fail(res, 400, "Choose card or cash on delivery.");
+  const paymentMethod = String(req.body.paymentMethod || "cod").toLowerCase();
+  if (!["card", "cod", "mobile"].includes(paymentMethod)) {
+    return fail(res, 400, "Choose cash on delivery, mobile banking, or card.");
   }
   let last4 = "";
   if (paymentMethod === "card") {
     last4 = String(req.body.paymentLast4 || "");
     if (!/^\d{4}$/.test(last4)) return fail(res, 400, "Enter a card so we can confirm the last four digits.");
   }
+  const paymentRef = paymentMethod === "mobile" ? String(req.body.paymentRef || "").trim().slice(0, 80) : null;
   if (name.length < 2) return fail(res, 400, "Enter the recipient name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, "Enter a valid email.");
+  if (phone.length < 6) return fail(res, 400, "Enter a delivery phone number.");
   if (!address || !city || !country) return fail(res, 400, "Enter a full delivery address.");
   priced.items.forEach((item) => {
     const shop = db.products.find((entry) => entry.id === item.productId);
@@ -381,17 +384,18 @@ app.post("/api/orders", async (req, res) => {
     userId: req.user ? req.user.id : null,
     email,
     name,
-    phone: String(req.body.phone || "").trim(),
+    phone,
     address,
     city,
     country,
-    notes: String(req.body.notes || "").slice(0, 400),
+    notes: String(req.body.notes || "").trim().slice(0, 400),
     items: priced.items,
     subtotal: priced.subtotal,
     shipping: priced.shipping,
     total: priced.total,
     paymentMethod,
     paymentLast4: paymentMethod === "card" ? last4 : null,
+    paymentRef,
     status: "confirmed",
     createdAt: new Date().toISOString(),
   };
@@ -854,9 +858,14 @@ app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
   const order = db.orders.find((entry) => entry.id === req.params.id);
   if (!order) return fail(res, 404, "Order not found.");
   const allowed = ["confirmed", "packing", "shipped", "delivered", "cancelled"];
-  if (!allowed.includes(req.body.status)) return fail(res, 400, "Unknown status.");
-  order.status = req.body.status;
-  if (order.userId) notify(order.userId, `Order ${order.id}`, `Status is now ${order.status}.`);
+  if (req.body.status !== undefined) {
+    if (!allowed.includes(req.body.status)) return fail(res, 400, "Unknown status.");
+    order.status = req.body.status;
+    if (order.userId) notify(order.userId, `Order ${order.id}`, `Status is now ${order.status}.`);
+  }
+  if (req.body.deliveryNote !== undefined) {
+    order.deliveryNote = String(req.body.deliveryNote || "").trim().slice(0, 240);
+  }
   await store.save();
   res.json({ order });
 });

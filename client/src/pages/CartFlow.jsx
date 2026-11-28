@@ -74,6 +74,7 @@ export function Checkout() {
     country: "Bangladesh",
     notes: "",
     paymentMethod: "cod",
+    paymentRef: "",
     card: "",
     expiry: "",
     cvc: "",
@@ -82,6 +83,7 @@ export function Checkout() {
   const [busy, setBusy] = useState(false);
   const shipping = shippingFor(subtotal);
   const payByCard = form.paymentMethod === "card";
+  const payByMobile = form.paymentMethod === "mobile";
 
   useEffect(() => {
     if (user) {
@@ -127,6 +129,7 @@ export function Checkout() {
           notes: form.notes,
           paymentMethod: form.paymentMethod,
           paymentLast4,
+          paymentRef: payByMobile ? form.paymentRef : null,
           items: cart.map((item) => ({
             productId: item.productId,
             size: item.size,
@@ -173,20 +176,31 @@ export function Checkout() {
               <input required type="email" value={form.email} onChange={(event) => set("email", event.target.value)} />
             </label>
             <label>
-              Phone
-              <input value={form.phone} onChange={(event) => set("phone", event.target.value)} />
+              Phone (for delivery)
+              <input
+                required
+                type="tel"
+                placeholder="01XXXXXXXXX"
+                value={form.phone}
+                onChange={(event) => set("phone", event.target.value)}
+              />
             </label>
             <label>
               Country
               <input required value={form.country} onChange={(event) => set("country", event.target.value)} />
             </label>
             <label className="span-2">
-              Address
-              <input required value={form.address} onChange={(event) => set("address", event.target.value)} />
+              Delivery address
+              <input
+                required
+                placeholder="House, road, area / thana"
+                value={form.address}
+                onChange={(event) => set("address", event.target.value)}
+              />
             </label>
             <label>
-              City
-              <input required value={form.city} onChange={(event) => set("city", event.target.value)} />
+              City / District
+              <input required placeholder="Dhaka" value={form.city} onChange={(event) => set("city", event.target.value)} />
             </label>
             <fieldset className="span-2 checkout-pay">
               <legend>Payment</legend>
@@ -202,6 +216,17 @@ export function Checkout() {
                   <strong>Cash on delivery</strong>
                   <span>Pay the courier when your order arrives</span>
                 </label>
+                <label className={`checkout-pay-option ${form.paymentMethod === "mobile" ? "is-active" : ""}`}>
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="mobile"
+                    checked={form.paymentMethod === "mobile"}
+                    onChange={() => set("paymentMethod", "mobile")}
+                  />
+                  <strong>Mobile banking (bKash / Nagad)</strong>
+                  <span>Pay via mobile wallet and share the TrxID</span>
+                </label>
                 <label className={`checkout-pay-option ${form.paymentMethod === "card" ? "is-active" : ""}`}>
                   <input
                     type="radio"
@@ -215,6 +240,16 @@ export function Checkout() {
                 </label>
               </div>
             </fieldset>
+            {payByMobile && (
+              <label className="span-2">
+                bKash / Nagad number or TrxID <em className="muted">(optional)</em>
+                <input
+                  placeholder="e.g. bKash 017… · TrxID 9AB12CD"
+                  value={form.paymentRef}
+                  onChange={(event) => set("paymentRef", event.target.value)}
+                />
+              </label>
+            )}
             {payByCard ? (
               <>
                 <label>

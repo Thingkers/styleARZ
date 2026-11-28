@@ -692,13 +692,27 @@ function Products() {
   );
 }
 
+function paymentLabel(order) {
+  if (order.paymentMethod === "mobile") {
+    return order.paymentRef ? `Mobile banking · ${order.paymentRef}` : "Mobile banking";
+  }
+  if (order.paymentMethod === "cod" || (!order.paymentLast4 && order.paymentMethod !== "card")) {
+    return "Cash on delivery";
+  }
+  return `Card ···· ${order.paymentLast4 || "····"}`;
+}
+
 function Orders() {
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  const [savingNoteId, setSavingNoteId] = useState("");
 
   function load() {
     api("/api/admin/orders")
-      .then((data) => setOrders(data.orders))
+      .then((data) => setOrders(data.orders || []))
       .catch((err) => setError(err.message));
   }
 
@@ -707,39 +721,206 @@ function Orders() {
   }, []);
 
   async function setStatus(id, status) {
-    await api(`/api/admin/orders/${id}`, { method: "PATCH", body: { status } });
-    load();
+    setError("");
+    try {
+      await api(`/api/admin/orders/${id}`, { method: "PATCH", body: { status } });
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
   }
+
+  async function saveDeliveryNote(id, deliveryNote) {
+    setSavingNoteId(id);
+    setError("");
+    try {
+      const data = await api(`/api/admin/orders/${id}`, { method: "PATCH", body: { deliveryNote } });
+      setOrders((current) => current.map((entry) => (entry.id === id ? data.order : entry)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingNoteId("");
+    }
+  }
+
+  function copyAddress(order) {
+    const lines = [
+      `Order: ${order.id} (${paymentLabel(order)})`,
+      `Collect / Total: ${money(order.total)}`,
+      `Name: ${order.name || ""}`,
+      order.phone ? `Phone: ${order.phone}` : null,
+      `Address: ${[order.address, order.city, order.country].filter(Boolean).join(", ")}`,
+      order.notes ? `Note: ${order.notes}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    navigator.clipboard?.writeText(lines).then(() => {
+      setCopiedId(order.id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === order.id ? "" : cur)), 2000);
+    });
+  }
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((order) => {
+      if (statusFilter !== "all" && order.status !== statusFilter) return false;
+      if (!q) return true;
+      return [
+        order.id,
+        order.name,
+        order.phone,
+        order.email,
+        order.address,
+        order.city,
+        order.country,
+        order.paymentMethod,
+        order.paymentRef,
+        ...(order.items || []).map((i) => i.name),
+      ]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(q));
+    });
+  }, [orders, statusFilter, search]);
 
   if (error) return <p className="error">{error}</p>;
 
   return (
-    <ul className="admin-orders">
-      {orders.map((order) => (
-        <li key={order.id}>
-          <div>
-            <strong>{order.id}</strong>
-            <p>
-              {order.name} · {order.email}
-            </p>
-            <p className="muted">
-              {prettyDate(order.createdAt)} · {money(order.total)} ·{" "}
-              {order.paymentMethod === "cod" || (!order.paymentLast4 && order.paymentMethod !== "card")
-                ? "Cash on delivery"
-                : `Card ···· ${order.paymentLast4 || "····"}`}
-            </p>
-          </div>
-          <label>
-            Status
-            <select value={order.status} onChange={(event) => setStatus(order.id, event.target.value)}>
-              {["confirmed", "packing", "shipped", "delivered", "cancelled"].map((status) => (
-                <option key={status}>{status}</option>
-              ))}
-            </select>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <div className="admin-orders-wrap">
+      <div className="inv-flow-head">
+        <div>
+          <h2>Online orders & delivery</h2>
+          <p className="muted">
+            Every COD, mobile banking, and card order with full delivery address, phone, and items to pack.
+          </p>
+        </div>
+        <input
+          type="search"
+          className="admin-orders-search"
+          placeholder="Search order ID, name, phone, address…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+
+      <div className="catalog-filter" role="tablist" aria-label="Filter orders by status">
+        {[
+          ["all", `All (${orders.length})`],
+          ["confirmed", "Confirmed"],
+          ["packing", "Packing"],
+          ["shipped", "Shipped"],
+          ["delivered", "Delivered"],
+          ["cancelled", "Cancelled"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === id}
+            className={`chip${statusFilter === id ? " is-active" : ""}`}
+            onClick={() => setStatusFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 && <p className="muted">No matching online orders.</p>}
+
+      <ul className="admin-orders-cards">
+        {visible.map((order) => {
+          const fullAddress = [order.address, order.city, order.country].filter(Boolean).join(", ");
+          return (
+            <li key={order.id} className="admin-order-card">
+              <header className="admin-order-head">
+                <div>
+                  <strong className="admin-order-id">{order.id}</strong>
+                  <span className={`admin-order-pay pay-${order.paymentMethod || "cod"}`}>
+                    {paymentLabel(order)}
+                  </span>
+                  <span className="muted"> · {prettyDate(order.createdAt)}</span>
+                </div>
+                <div className="admin-order-right">
+                  <strong className="admin-order-total">{money(order.total)}</strong>
+                  <label className="admin-order-status">
+                    <span>Status</span>
+                    <select value={order.status} onChange={(event) => setStatus(order.id, event.target.value)}>
+                      {["confirmed", "packing", "shipped", "delivered", "cancelled"].map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </header>
+
+              <div className="admin-order-grid">
+                <div className="admin-order-delivery">
+                  <div className="admin-order-subhead">
+                    <span>Delivery address</span>
+                    <button type="button" className="text-link" onClick={() => copyAddress(order)}>
+                      {copiedId === order.id ? "Copied ✓" : "Copy for courier"}
+                    </button>
+                  </div>
+                  <p>
+                    <strong>{order.name}</strong>
+                  </p>
+                  <p>
+                    {order.phone ? (
+                      <a href={`tel:${order.phone}`} className="admin-order-phone">
+                        {order.phone}
+                      </a>
+                    ) : (
+                      <span className="muted">No phone</span>
+                    )}
+                    {order.email ? <span className="muted"> · {order.email}</span> : null}
+                  </p>
+                  <p className="admin-order-addr">{fullAddress || "No address provided"}</p>
+                  {order.notes && <p className="admin-order-note">Customer note: {order.notes}</p>}
+                  <label className="admin-order-courier">
+                    <span>Courier / tracking note {savingNoteId === order.id ? "(saving…)" : ""}</span>
+                    <input
+                      type="text"
+                      defaultValue={order.deliveryNote || ""}
+                      placeholder="e.g. Steadfast #12345, rider called…"
+                      onBlur={(event) => {
+                        const next = event.target.value.trim();
+                        if (next !== (order.deliveryNote || "")) saveDeliveryNote(order.id, next);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="admin-order-items">
+                  <div className="admin-order-subhead">
+                    <span>Items ({(order.items || []).reduce((s, i) => s + Number(i.qty || 1), 0)})</span>
+                    <span className="muted">
+                      Subtotal {money(order.subtotal ?? order.total)} · Shipping {money(order.shipping || 0)}
+                    </span>
+                  </div>
+                  <ul>
+                    {(order.items || []).map((item, idx) => (
+                      <li key={`${item.productId || item.name}-${idx}`}>
+                        {item.image && <img src={item.image} alt="" />}
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small className="muted">
+                            {[item.color, item.size ? `Size ${item.size}` : null].filter(Boolean).join(" · ")}
+                          </small>
+                        </div>
+                        <span>
+                          {item.qty} × {money(item.price)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
