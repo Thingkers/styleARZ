@@ -16,7 +16,7 @@ function galleryOf(product) {
   return [FALLBACK_IMG];
 }
 
-function InteractiveCard({ product }) {
+function InteractiveCard({ product, onQuickView }) {
   const { wishlist, toggleWish } = useShop();
   const saved = wishlist.includes(product.id);
   const gallery = galleryOf(product);
@@ -127,9 +127,9 @@ function InteractiveCard({ product }) {
           )}
         </div>
 
-        <Link to={`/product/${product.id}`} className="home-casual-qv-btn">
+        <button type="button" className="home-casual-qv-btn" onClick={() => onQuickView(product)}>
           View product
-        </Link>
+        </button>
       </div>
     </article>
   );
@@ -289,6 +289,7 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
   const [filter, setFilter] = useState("all");
   const [mode, setMode] = useState("grid"); // "grid" (default 2 rows = 8 items) | "slider"
   const [page, setPage] = useState(1);
+  const [quickProduct, setQuickProduct] = useState(null);
   const trackRef = useRef(null);
 
   const filterOptions = useMemo(() => {
@@ -462,7 +463,7 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
         >
           {filtered.map((product) => (
             <div key={product.id} className="home-casuals-slide">
-              <InteractiveCard product={product} />
+              <InteractiveCard product={product} onQuickView={setQuickProduct} />
             </div>
           ))}
         </div>
@@ -471,10 +472,12 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
       {filtered.length > 0 && mode === "grid" && (
         <div className="product-grid home-casuals-grid">
           {gridItems.map((product) => (
-            <InteractiveCard key={product.id} product={product} />
+            <InteractiveCard key={product.id} product={product} onQuickView={setQuickProduct} />
           ))}
         </div>
       )}
+
+      {quickProduct && <QuickViewModal product={quickProduct} onClose={() => setQuickProduct(null)} />}
     </section>
   );
 }
