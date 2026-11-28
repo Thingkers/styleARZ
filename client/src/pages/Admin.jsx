@@ -783,6 +783,22 @@ function Orders() {
     }
   }
 
+  async function deleteOrder(order) {
+    if (!window.confirm(`Permanently delete cancelled order ${order.id}?`)) return;
+    setBusyId(order.id);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/api/admin/orders/${order.id}`, { method: "DELETE" });
+      setOrders((current) => current.filter((entry) => entry.id !== order.id));
+      setNotice(`Deleted cancelled order ${order.id}.`);
+    } catch (err) {
+      setError(err.message || "Could not delete order.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   function copyAddress(order) {
     const lines = [
       `Order: ${order.id} (${paymentLabel(order)})`,
@@ -984,6 +1000,16 @@ function Orders() {
                 <Link className="text-link" to={`/order/${order.id}`} target="_blank" rel="noreferrer">
                   Tracking page ↗
                 </Link>
+                {order.status === "cancelled" && (
+                  <button
+                    type="button"
+                    className="text-link admin-order-cancel"
+                    disabled={isBusy}
+                    onClick={() => deleteOrder(order)}
+                  >
+                    {isBusy ? "Deleting…" : "Delete order"}
+                  </button>
+                )}
                 {order.status !== "cancelled" && order.status !== "delivered" && (
                   <button
                     type="button"

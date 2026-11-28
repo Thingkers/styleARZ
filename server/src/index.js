@@ -970,6 +970,17 @@ app.post("/api/admin/orders/:id/sms", requireAdmin, handle(async (req, res) => {
   res.json({ ...result, order });
 }));
 
+app.delete("/api/admin/orders/:id", requireAdmin, handle(async (req, res) => {
+  const index = db.orders.findIndex((entry) => entry.id === req.params.id);
+  if (index < 0) return fail(res, 404, "Order not found.");
+  if (db.orders[index].status !== "cancelled") {
+    return fail(res, 400, "Cancel the order first before deleting it.");
+  }
+  const [removed] = db.orders.splice(index, 1);
+  await store.save();
+  res.json({ ok: true, id: removed.id });
+}));
+
 app.get("/api/admin/users", requireSuperAdmin, async (req, res) => {
   res.json({
     users: db.users.map((user) => ({
