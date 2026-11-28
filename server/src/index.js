@@ -1429,6 +1429,34 @@ app.delete("/api/pos/sales/:id", requireAdmin, handle(async (req, res) => {
   res.json({ ok: true, sale });
 }));
 
+// Phones and tablets cannot reach the receipt printer, so they queue the receipt for the desk computer.
+app.post("/api/pos/sales/:id/print-request", requireAdmin, handle(async (req, res) => {
+  const sale = pos.findSaleById(db, req.params.id);
+  if (!sale) return res.status(404).json({ error: "Sale not found." });
+  sale.printRequestedAt = new Date().toISOString();
+  sale.printedAt = null;
+  await store.save();
+  res.json({ ok: true, queued: true });
+}));
+
+// Queued receipts not yet printed (last 15 minutes). The desk computer polls this.
+app.get("/api/pos/print-queue", requireAdmin, handle(async (_req, res) => {
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  const sales = (db.posSales || [])
+    .filter((sale) => sale.printRequestedAt && !sale.printedAt && Date.parse(sale.printRequestedAt) > cutoff)
+    .sort((a, b) => Date.parse(a.printRequestedAt) - Date.parse(b.printRequestedAt))
+    .slice(0, 10);
+  res.json({ sales });
+}));
+
+app.post("/api/pos/sales/:id/printed", requireAdmin, handle(async (req, res) => {
+  const sale = pos.findSaleById(db, req.params.id);
+  if (!sale) return res.status(404).json({ error: "Sale not found." });
+  sale.printedAt = new Date().toISOString();
+  await store.save();
+  res.json({ ok: true });
+}));
+
 app.post("/api/pos/sales/:id/sms", requireAdmin, handle(async (req, res) => {
   const sale = pos.findSaleById(db, req.params.id);
   if (!sale) return res.status(404).json({ error: "Sale not found." });

@@ -9537,3 +9537,31 @@ label.inv-photo-frame:hover {
   font-size: 0.8rem;
   justify-self: start;
 }
+
+/* Direct receipt printing (QZ Tray) settings and desk queue status */
+.printer-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+}
+.admin-settings-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+.receipt-queue-status {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  max-width: min(420px, calc(100vw - 2rem));
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
