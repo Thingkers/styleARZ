@@ -410,7 +410,7 @@ export default function Labels() {
       {items.length === 0 && status === "draft" ? (
         <Empty
           title="No quick labels yet"
-          text="Open Capture on your phone, photograph each garment, enter a price (name optional), and save."
+          text="Open Capture on your phone, photograph each garment (or tap Skip photo), enter a price (name optional), and save."
           action={
             <Link className="btn solid" to="/admin/labels/capture">
               Start capture

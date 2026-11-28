@@ -459,6 +459,12 @@ function Overview() {
   );
 }
 
+// Online products first, hidden ones after, keeping shop order inside each group.
+function onlineFirst(list) {
+  const rows = Array.isArray(list) ? list : [];
+  return [...rows.filter((product) => product.listed !== false), ...rows.filter((product) => product.listed === false)];
+}
+
 function Products() {
   const [products, setProducts] = useState([]);
   const [error, setError] = useState("");
@@ -473,7 +479,7 @@ function Products() {
     // Seed/home images live under Home products.
     api("/api/admin/products")
       .then((data) => {
-        setProducts(data.products);
+        setProducts(onlineFirst(data.products));
         setDirty(false);
       })
       .catch((err) => setError(err.message));
@@ -534,7 +540,7 @@ function Products() {
           featured,
         },
       });
-      setProducts(data.products);
+      setProducts(onlineFirst(data.products));
       setDirty(false);
       setMessage("Saved. Shop order and home featured picks are updated.");
     } catch (err) {

@@ -29,14 +29,18 @@ export default function Home() {
       }
     }
     Promise.all([
-      api("/api/products?featured=1"),
+      api("/api/products?kind=sellable"),
       api("/api/home-collections"),
       api("/api/looks"),
       api("/api/community"),
       api("/api/offers").catch(() => ({ deck: null })),
     ])
       .then(([productData, collectionData, lookData, postData, offerData]) => {
-        setProducts(productData.products);
+        // Online products only. Featured picks lead, then the rest in shop order (newest first).
+        const online = productData.products || [];
+        const picks = online.filter((product) => product.featured);
+        const rest = online.filter((product) => !product.featured);
+        setProducts([...picks, ...rest].slice(0, 8));
         setCollections(collectionData.collections || []);
         setLooks(lookData.looks);
         setPosts(postData.posts.slice(0, 3));

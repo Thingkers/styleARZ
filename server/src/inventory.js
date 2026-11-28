@@ -257,7 +257,7 @@ function createItem(db, input = {}) {
     notes: text(input.notes, 400),
     listed: input.listed === false ? false : true,
     featured: Boolean(input.featured),
-    sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : nextSortOrder(db),
+    sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : frontSortOrder(db),
     createdAt: now,
     updatedAt: now,
     version: 1,
@@ -472,6 +472,19 @@ function nextSortOrder(db) {
     if (Number.isFinite(item.sortOrder) && item.sortOrder > max) max = item.sortOrder;
   });
   return max + 1;
+}
+
+/** Sort position that puts a new item at the front of the catalog (newest first, like a shop's new arrivals). */
+function frontSortOrder(db) {
+  ensureCollections(db);
+  let min = 0;
+  (db.products || []).forEach((product) => {
+    if (Number.isFinite(product.sortOrder) && product.sortOrder < min) min = product.sortOrder;
+  });
+  (db.inventoryItems || []).forEach((item) => {
+    if (Number.isFinite(item.sortOrder) && item.sortOrder < min) min = item.sortOrder;
+  });
+  return min - 1;
 }
 
 function ensureSortOrders(db) {

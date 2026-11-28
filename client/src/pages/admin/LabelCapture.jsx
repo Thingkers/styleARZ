@@ -47,6 +47,7 @@ export default function LabelCapture() {
   const [facing, setFacing] = useState("environment");
   const [ready, setReady] = useState(false);
   const [photo, setPhoto] = useState("");
+  const [noPhoto, setNoPhoto] = useState(false);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
@@ -81,7 +82,7 @@ export default function LabelCapture() {
   }, []);
 
   useEffect(() => {
-    if (photo) {
+    if (photo || noPhoto) {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       setReady(false);
@@ -117,7 +118,7 @@ export default function LabelCapture() {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, [facing, photo]);
+  }, [facing, photo, noPhoto]);
 
   useEffect(() => {
     if (!saved) return undefined;
@@ -136,8 +137,14 @@ export default function LabelCapture() {
     }
   }
 
+  function skipPhoto() {
+    setError("");
+    setNoPhoto(true);
+  }
+
   function resetForNext() {
     setPhoto("");
+    setNoPhoto(false);
     setName("");
     setPrice("");
     setSize("");
@@ -163,8 +170,8 @@ export default function LabelCapture() {
       setError("You are offline. Connect to save barcodes.");
       return;
     }
-    if (!photo) {
-      setError("Take a photo first.");
+    if (!photo && !noPhoto) {
+      setError("Take a photo, or tap Skip photo.");
       return;
     }
     const amount = Number(price);
@@ -179,7 +186,7 @@ export default function LabelCapture() {
       const data = await api("/api/labels", {
         method: "POST",
         body: {
-          image: photo,
+          ...(photo ? { image: photo } : {}),
           name: name.trim(),
           price: amount,
           size: finalSize,
@@ -220,7 +227,7 @@ export default function LabelCapture() {
         </div>
       )}
 
-      {!photo ? (
+      {!photo && !noPhoto ? (
         <div className="ql-camera">
           <video ref={videoRef} autoPlay playsInline muted onLoadedMetadata={() => setReady(true)} />
           {!ready && !error && <p className="ql-camera-hint">Starting camera…</p>}
@@ -231,12 +238,18 @@ export default function LabelCapture() {
             <button type="button" className="ql-shutter" disabled={!ready || busy} onClick={capture} aria-label="Take photo">
               <span />
             </button>
-            <span className="ql-camera-spacer" aria-hidden />
+            <button type="button" className="btn line" disabled={busy} onClick={skipPhoto}>
+              Skip photo
+            </button>
           </div>
         </div>
       ) : (
         <div className="ql-review">
-          <img src={photo} alt="Garment preview" />
+          {photo ? (
+            <img src={photo} alt="Garment preview" />
+          ) : (
+            <p className="muted ql-no-photo">No photo for this label. You can add one later.</p>
+          )}
           <div className="ql-form">
             <label>
               Product name <em className="muted">(optional — skip OK)</em>
@@ -296,8 +309,13 @@ export default function LabelCapture() {
               />
             </label>
             <div className="ql-form-actions">
-              <button type="button" className="btn line" disabled={busy} onClick={resetForNext}>
-                Retake
+              <button
+                type="button"
+                className="btn line"
+                disabled={busy}
+                onClick={photo ? resetForNext : () => setNoPhoto(false)}
+              >
+                {photo ? "Retake" : "Add photo"}
               </button>
               <button type="button" className="btn solid" disabled={busy || !online} onClick={save}>
                 {busy ? "Saving…" : "Save & next"}

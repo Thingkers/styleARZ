@@ -110,10 +110,10 @@ function createDraft(db, uploadsDir, input = {}) {
   const size = text(input.size, 20);
   const note = text(input.note, 120);
   const name = text(input.name, 120);
-  if (!input.image) throw httpError(400, "Take a photo of the garment first.");
 
+  // The photo is optional: staff can skip it and add one later.
   const id = newId();
-  const image = saveImageFromBase64(uploadsDir, id, input.image);
+  const image = input.image ? saveImageFromBase64(uploadsDir, id, input.image) : "";
   const barcode = allocateBarcode(db);
   const now = new Date().toISOString();
   const draft = {

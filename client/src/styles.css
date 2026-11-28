@@ -9491,3 +9491,11 @@ label.inv-photo-frame:hover {
 .catalog-order-grid li.is-hidden-online .catalog-card-media img {
   opacity: 0.45;
 }
+
+.ql-no-photo {
+  margin: 0 0 12px;
+  padding: 14px;
+  border: 1px dashed var(--line, #d9d2c7);
+  border-radius: 12px;
+  text-align: center;
+}
