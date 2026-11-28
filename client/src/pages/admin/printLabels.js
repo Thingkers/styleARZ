@@ -122,12 +122,13 @@ export function printLabelSheet(sheetEl, preset, title = "StyleARZ Labels", orie
   const turned = labelOrientation(preset, orientation).turned;
   const cols = Number(preset.cols) || 3;
   const compact = h <= 30 || w <= 45;
-  const top = isThermal ? Math.min(6, Math.max(0, Number(topMm) || 0)) : compact ? 1 : 1.6;
-  const side = compact ? 1.5 : 1.8;
-  const bottom = compact ? 1.2 : 1.6;
+  const top = isThermal ? Math.min(6, Math.max(0, Number(topMm) || 0)) : compact ? 0.8 : 1.4;
+  const side = compact ? 0.8 : 1.4;
+  const bottom = compact ? 0.6 : 1.2;
   const pad = `${top}mm ${side}mm ${bottom}mm`;
   const innerH = Math.max(8, h - top - bottom);
-  const barcodeMax = isThermal && h > w ? "14mm" : compact ? `${Math.max(4.5, Math.min(7.5, Math.round(innerH * 0.32)))}mm` : "9mm";
+  // Give the barcode the full label width and generous height so 203 dpi thermal bars stay wide & scannable.
+  const barcodeMax = isThermal && h > w ? "16mm" : compact ? `${Math.max(9.5, Math.min(13.5, +(innerH * 0.6).toFixed(1)))}mm` : "13mm";
   const faceW = Math.max(10, +(h - top - bottom - 0.4).toFixed(2));
   const faceH = Math.max(10, +(w - side * 2 - 0.4).toFixed(2));
 
@@ -189,7 +190,7 @@ export function printLabelSheet(sheetEl, preset, title = "StyleARZ Labels", orie
     .ql-label {
       display: grid;
       grid-template-rows: auto auto auto 1fr;
-      gap: 0.8mm;
+      gap: ${compact ? "0.35mm" : "0.7mm"};
       padding: ${pad};
       background: #fff;
       color: #000;
@@ -267,12 +268,14 @@ export function printLabelSheet(sheetEl, preset, title = "StyleARZ Labels", orie
     }
     .ql-label-barcode {
       width: 100%;
+      height: 100%;
       max-height: ${barcodeMax};
       min-height: 0;
       object-fit: contain;
       justify-self: stretch;
       align-self: end;
       display: block;
+      image-rendering: crisp-edges;
     }
     .ql-label.ql-test {
       display: flex;

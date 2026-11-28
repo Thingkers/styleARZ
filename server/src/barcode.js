@@ -20,6 +20,9 @@ const CODE128_PATTERNS = [
 ];
 const CODE128_STOP = "2331112";
 const START_B = 104;
+const START_C = 105;
+const CODE_C = 99;
+const CODE_B = 100;
 
 function checkDigit(body) {
   const digits = String(body).replace(/\D/g, "");
@@ -70,27 +73,73 @@ function escapeXml(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch]);
 }
 
+function digitRunAt(str, index) {
+  let count = 0;
+  while (index + count < str.length && str.charCodeAt(index + count) >= 48 && str.charCodeAt(index + count) <= 57) {
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Optimal Code 128B/C hybrid encoding (ISO/IEC 15417).
+ * Uses double-density Code 128C for runs of 4+ digits (e.g. SA00011853 → 112 modules
+ * instead of 145), making every bar ~30% wider and far easier to scan on 203 dpi thermal labels.
+ */
 function code128Symbols(text) {
   const value = String(text);
   if (!value.length) throw new Error("Nothing to encode.");
-  const symbols = [START_B];
   for (const ch of value) {
     const code = ch.charCodeAt(0);
     if (code < 32 || code > 126) throw new Error("Barcode contains characters Code 128 cannot print.");
-    symbols.push(code - 32);
   }
-  let sum = START_B;
-  for (let i = 1; i < symbols.length; i += 1) sum += symbols[i] * i;
+
+  const symbols = [];
+  let i = 0;
+  const startDigits = digitRunAt(value, 0);
+  let inC = startDigits >= 4 || (startDigits === value.length && startDigits >= 2 && startDigits % 2 === 0);
+  symbols.push(inC ? START_C : START_B);
+
+  while (i < value.length) {
+    if (inC) {
+      const digits = digitRunAt(value, i);
+      if (digits >= 2) {
+        symbols.push(Number(value.slice(i, i + 2)));
+        i += 2;
+      } else {
+        symbols.push(CODE_B);
+        inC = false;
+      }
+    } else {
+      const digits = digitRunAt(value, i);
+      // Switch to Code C if 4+ digits remain (or an even run to the end).
+      if (digits >= 4 || (digits >= 2 && i + digits === value.length && digits % 2 === 0)) {
+        // If odd number of digits, emit one digit in Code B first so the rest pair cleanly.
+        if (digits % 2 === 1) {
+          symbols.push(value.charCodeAt(i) - 32);
+          i += 1;
+        }
+        symbols.push(CODE_C);
+        inC = true;
+      } else {
+        symbols.push(value.charCodeAt(i) - 32);
+        i += 1;
+      }
+    }
+  }
+
+  let sum = symbols[0];
+  for (let idx = 1; idx < symbols.length; idx += 1) sum += symbols[idx] * idx;
   symbols.push(sum % 103);
   return symbols;
 }
 
-// Returns a standalone Code 128 (set B) SVG with human-readable text below the bars.
+// Returns a standalone Code 128 SVG with crisp bars and human-readable text below.
 function code128Svg(text, options = {}) {
   const moduleWidth = Math.min(6, Math.max(1, Number(options.scale) || 2));
-  const barHeight = Math.min(300, Math.max(20, Number(options.height) || 70));
+  const barHeight = Math.min(300, Math.max(20, Number(options.height) || 64));
   const showText = options.text !== false;
-  const quiet = 10 * moduleWidth;
+  const quiet = 4 * moduleWidth;
   const symbols = code128Symbols(text);
   const widths = [];
   symbols.forEach((symbol) => {
@@ -100,24 +149,24 @@ function code128Svg(text, options = {}) {
 
   const totalModules = widths.reduce((sum, w) => sum + w, 0);
   const width = totalModules * moduleWidth + quiet * 2;
-  const textHeight = showText ? 18 : 0;
-  const height = barHeight + textHeight + 8;
+  const textHeight = showText ? 20 : 0;
+  const height = barHeight + textHeight + 4;
 
   let x = quiet;
   const bars = [];
   widths.forEach((w, index) => {
     const span = w * moduleWidth;
-    if (index % 2 === 0) bars.push(`<rect x="${x}" y="4" width="${span}" height="${barHeight}"/>`);
+    if (index % 2 === 0) bars.push(`<rect x="${x}" y="1" width="${span}" height="${barHeight}"/>`);
     x += span;
   });
 
   const label = showText
-    ? `<text x="${width / 2}" y="${barHeight + 18}" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="13" fill="#000">${escapeXml(text)}</text>`
+    ? `<text x="${width / 2}" y="${barHeight + 17}" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#000">${escapeXml(text)}</text>`
     : "";
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Barcode ${escapeXml(text)}">` +
-    `<rect width="100%" height="100%" fill="#fff"/><g fill="#000">${bars.join("")}</g>${label}</svg>`
+    `<rect width="100%" height="100%" fill="#fff"/><g fill="#000" shape-rendering="crispEdges">${bars.join("")}</g>${label}</svg>`
   );
 }
 
