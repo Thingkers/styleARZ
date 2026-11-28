@@ -10011,8 +10011,8 @@ label.inv-photo-frame:hover {
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #ff6600;
+  background: #ff6600;
   color: #fff;
   font-size: 1rem;
   line-height: 1;
@@ -10021,11 +10021,12 @@ label.inv-photo-frame:hover {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 .hero-arrivals-nav:hover {
-  background: #ff6600;
-  border-color: #ff6600;
+  background: #ff7a1f;
+  border-color: #ff7a1f;
+  transform: scale(1.06);
 }
 .hero-arrivals-dots {
   display: flex;
