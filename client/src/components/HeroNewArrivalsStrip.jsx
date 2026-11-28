@@ -93,7 +93,7 @@ export default function HeroNewArrivalsStrip({ products = [] }) {
                 src={src}
                 alt={current.name}
                 fallback={FALLBACK_IMG}
-                fit="cover"
+                fit="contain"
                 loading="eager"
               />
             </div>
