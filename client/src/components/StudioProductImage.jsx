@@ -23,6 +23,7 @@ export default function StudioProductImage({
   zoomOnHover = false,
   zoomScale = 1.65,
   zoomControls = true,
+  clickZoom = false,
   loading,
   decoding = "async",
 }) {
@@ -79,8 +80,16 @@ export default function StudioProductImage({
     if (event.pointerType !== "touch" && !hovering) setHovering(true);
   }
 
-  function handlePointerLeave() {
+  function handlePointerLeave(event) {
     setHovering(false);
+    // Mouse out resets any click-zoom back to normal (touch keeps its zoom until "−").
+    if (event?.pointerType && event.pointerType !== "touch") setLevel(0);
+  }
+
+  function handleClickZoom(event) {
+    if (!clickZoom) return;
+    if (event.target?.closest?.(".studio-zoom-controls")) return;
+    setLevel((current) => Math.min(ZOOM_LEVELS.length - 1, current + 1));
   }
 
   function stop(event) {
@@ -110,7 +119,11 @@ export default function StudioProductImage({
   }
 
   const isTinted = Boolean(studio?.whiteBg && studio?.palette);
-  const activeScale = locked ? ZOOM_LEVELS[level] : hovering ? zoomScale : 1;
+  // Click-zoom mode builds on the hover zoom: each click goes deeper than the hover level.
+  const levelScales = clickZoom
+    ? [zoomScale, zoomScale * 1.5, zoomScale * 2.1, zoomScale * 2.8].map((value) => Math.min(value, 5.5))
+    : ZOOM_LEVELS;
+  const activeScale = locked ? levelScales[level] : hovering ? zoomScale : 1;
   const isZooming = zoomable && (locked || hovering);
   const showControls = zoomable && zoomControls;
 
@@ -132,10 +145,11 @@ export default function StudioProductImage({
       ref={wrapRef}
       className={`studio-img-wrap${isTinted ? " is-studio-tinted" : ""}${zoomable ? " is-zoomable" : ""}${
         isZooming ? " is-zooming" : ""
-      }${locked ? " is-locked" : ""}${className ? ` ${className}` : ""}`}
+      }${locked ? " is-locked" : ""}${clickZoom ? " is-click-zoom" : ""}${className ? ` ${className}` : ""}`}
       style={Object.keys(wrapStyle).length ? wrapStyle : undefined}
       onPointerMove={zoomable ? handlePointerMove : undefined}
       onPointerLeave={zoomable ? handlePointerLeave : undefined}
+      onClick={zoomable && clickZoom ? handleClickZoom : undefined}
     >
       {isTinted && (
         <img
@@ -170,7 +184,7 @@ export default function StudioProductImage({
               onClick={resetZoom}
               onKeyDown={onKeyActivate(resetZoom)}
             >
-              {ZOOM_LEVELS[level].toFixed(1).replace(/\.0$/, "")}×
+              {levelScales[level].toFixed(1).replace(/\.0$/, "")}×
             </span>
           )}
           {locked && (

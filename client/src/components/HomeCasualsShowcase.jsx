@@ -169,6 +169,7 @@ function QuickViewModal({ product, onClose }) {
               fit="contain"
               zoomOnHover
               zoomScale={2.15}
+              clickZoom
             />
           </div>
           {gallery.length > 1 && (

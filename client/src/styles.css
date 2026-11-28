@@ -10959,6 +10959,15 @@ label.inv-photo-frame:hover {
   .studio-img-wrap.is-zoomable.is-locked {
     cursor: zoom-out;
   }
+  .studio-img-wrap.is-zoomable.is-click-zoom,
+  .studio-img-wrap.is-zoomable.is-click-zoom.is-locked {
+    cursor: zoom-in;
+  }
+}
+
+.studio-img-wrap.is-click-zoom {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Zoom in / out buttons (on every product image) */

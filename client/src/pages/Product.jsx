@@ -98,7 +98,7 @@ export default function Product() {
       <div className="pdp">
         <div className="gallery">
           <div className="gallery-main">
-            <StudioProductImage src={activeImage} alt={product.name} fit="contain" zoomOnHover zoomScale={2.15} />
+            <StudioProductImage src={activeImage} alt={product.name} fit="contain" zoomOnHover zoomScale={2.15} clickZoom />
           </div>
           {gallery.length > 1 && (
             <div className="gallery-thumbs" role="list">
