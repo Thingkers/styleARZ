@@ -756,6 +756,7 @@ function Pairing({
 export default function Pos() {
   useDocumentTitle("POS");
   const [mode, setMode] = useState(initialMode);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [session, setSession] = useState(null);
   const [cart, setCart] = useState([]);
   const [tab, setTab] = useState("scan");
@@ -933,7 +934,7 @@ export default function Pos() {
     return () => {
       cancelled = true;
     };
-  }, [session, mode]);
+  }, [session, mode, scannerOpen]);
 
   useEffect(() => {
     if (!session || !online) return undefined;
@@ -1447,6 +1448,16 @@ export default function Pos() {
           {outbox.conflicts > 0 && online && (
             <button type="button" className="pos-mode" onClick={retryConflicts}>Retry conflicts</button>
           )}
+          {mode === "dual" && (
+            <button
+              type="button"
+              className="pos-mode"
+              aria-expanded={scannerOpen}
+              onClick={() => setScannerOpen((open) => !open)}
+            >
+              {scannerOpen ? "Hide scanner ▾" : `Pair a scanner${session?.code ? ` (${session.code})` : ""} ▸`}
+            </button>
+          )}
           <button type="button" className="pos-mode" onClick={() => setMode((current) => current === "solo" ? "dual" : "solo")}>
             {mode === "solo" ? "Switch to Dual" : "Switch to Solo"}
           </button>
@@ -1474,22 +1485,24 @@ export default function Pos() {
       ) : null}
 
       {mode === "dual" ? (
-        <div className="pos-dual">
-          <Pairing
-            session={session}
-            qrRef={qrRef}
-            scanUrl={scanUrl || `${window.location.origin}/pos/scan?c=${encodeURIComponent(session?.code || "")}`}
-            online={online}
-            webrtcStatus={webrtcStatus}
-            offerPayload={offerPayload}
-            answerDraft={answerDraft}
-            setAnswerDraft={setAnswerDraft}
-            onStartOffline={startOfflinePair}
-            onAcceptAnswer={acceptOfflineAnswer}
-            onStopOffline={stopOfflinePair}
-            onSolo={() => setMode("solo")}
-            offlinePhoneLinkEnabled={OFFLINE_PHONE_LINK_ENABLED}
-          />
+        <div className={`pos-dual${scannerOpen ? "" : " is-scanner-hidden"}`}>
+          {scannerOpen && (
+            <Pairing
+              session={session}
+              qrRef={qrRef}
+              scanUrl={scanUrl || `${window.location.origin}/pos/scan?c=${encodeURIComponent(session?.code || "")}`}
+              online={online}
+              webrtcStatus={webrtcStatus}
+              offerPayload={offerPayload}
+              answerDraft={answerDraft}
+              setAnswerDraft={setAnswerDraft}
+              onStartOffline={startOfflinePair}
+              onAcceptAnswer={acceptOfflineAnswer}
+              onStopOffline={stopOfflinePair}
+              onSolo={() => setMode("solo")}
+              offlinePhoneLinkEnabled={OFFLINE_PHONE_LINK_ENABLED}
+            />
+          )}
           <div className="pos-register">
             {cartPanel}
             {payPanel}

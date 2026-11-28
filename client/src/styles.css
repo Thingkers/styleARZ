@@ -4895,6 +4895,9 @@ label.inv-photo-frame:hover {
   display: grid;
   grid-template-columns: minmax(300px, 0.75fr) minmax(460px, 1.6fr);
 }
+.pos-dual.is-scanner-hidden {
+  grid-template-columns: 1fr;
+}
 
 .pos-pairing {
   background: var(--charcoal);
