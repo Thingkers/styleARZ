@@ -520,6 +520,7 @@ function Pairing({
   onStartOffline,
   onAcceptAnswer,
   onStopOffline,
+  onCollapse,
   offlinePhoneLinkEnabled = false,
 }) {
   const offerQrRef = useRef(null);
@@ -624,7 +625,20 @@ function Pairing({
 
   return (
     <section className="pos-pairing">
-      <p className="kicker light">Pair a scanner</p>
+      <div className="pos-pairing-top">
+        <p className="kicker light">Pair a scanner</p>
+        {onCollapse ? (
+          <button
+            type="button"
+            className="pos-pairing-collapse"
+            onClick={onCollapse}
+            aria-label="Collapse scanner panel"
+            title="Collapse scanner panel"
+          >
+            ‹ Hide
+          </button>
+        ) : null}
+      </div>
       {online && session ? (
         <>
           <h2>{session.code}</h2>
@@ -1486,7 +1500,7 @@ export default function Pos() {
 
       {mode === "dual" ? (
         <div className={`pos-dual${scannerOpen ? "" : " is-scanner-hidden"}`}>
-          {scannerOpen && (
+          {scannerOpen ? (
             <Pairing
               session={session}
               qrRef={qrRef}
@@ -1500,8 +1514,21 @@ export default function Pos() {
               onAcceptAnswer={acceptOfflineAnswer}
               onStopOffline={stopOfflinePair}
               onSolo={() => setMode("solo")}
+              onCollapse={() => setScannerOpen(false)}
               offlinePhoneLinkEnabled={OFFLINE_PHONE_LINK_ENABLED}
             />
+          ) : (
+            <button
+              type="button"
+              className="pos-scanner-rail-btn"
+              onClick={() => setScannerOpen(true)}
+              aria-expanded={false}
+              aria-label="Expand Pair a scanner panel"
+              title="Open Pair a scanner"
+            >
+              <span className="pos-scanner-rail-arrow" aria-hidden="true">▸</span>
+              <span>Pair scanner</span>
+            </button>
           )}
           <div className="pos-register">
             {cartPanel}
