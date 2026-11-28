@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { money } from "../../format";
 import { Loading } from "../../components/ui";
 import CategoryField from "./CategoryField";
+import { categoryName } from "./inventoryUtils";
 
 const AUDIENCES = ["Men", "Women", "Children", "Unisex"];
 const OCCASION_OPTIONS = ["Everyday", "Office", "Weekend", "Evening", "Festive", "Travel"];
@@ -50,7 +51,7 @@ export default function ProductDetails() {
       .then(([prodData, catData]) => {
         const list = prodData.products || [];
         setProducts(list);
-        setCategories(catData.categories || []);
+        setCategories((catData.categories || []).map(categoryName).filter(Boolean));
         const targetId = keepId || selectedId || list[0]?.id || "";
         const found = list.find((p) => p.id === targetId) || list[0] || null;
         if (found) {
@@ -98,8 +99,8 @@ export default function ProductDetails() {
 
   async function addCategory(name) {
     const data = await api("/api/inventory/categories", { method: "POST", body: { name } });
-    setCategories(data.categories || []);
-    return data.category?.name || name;
+    setCategories((data.categories || []).map(categoryName).filter(Boolean));
+    return categoryName(data.category) || name;
   }
 
   function updateColor(index, patch) {

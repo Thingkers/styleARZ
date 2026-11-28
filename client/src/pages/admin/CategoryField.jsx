@@ -23,7 +23,10 @@ export default function CategoryField({
   const [error, setError] = useState("");
 
   const current = String(value || "").trim();
-  const names = (categories || []).filter(Boolean);
+  const names = (categories || [])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.name || ""))
+    .map((entry) => String(entry).trim())
+    .filter(Boolean);
   const options =
     current && !names.some((entry) => entry.toLowerCase() === current.toLowerCase()) ? [current, ...names] : names;
 
