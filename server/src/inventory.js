@@ -336,12 +336,16 @@ function restoreItemImageOriginals(db, id, uploadsDir) {
   return item;
 }
 
-/** Storefront groups by name + colour + category so separate size rows become one card. */
+/**
+ * Storefront groups by name + colour + category + price so size rows of the same product become one card,
+ * while two different products that happen to share a name/colour/category (different price) stay separate.
+ */
 function styleKey(item) {
   return [
     String(item.name || "").trim().toLowerCase(),
     String(item.color || "").trim().toLowerCase(),
     String(item.category || "").trim().toLowerCase(),
+    String(Math.round(Number(item.price) || 0)),
   ].join("|");
 }
 
