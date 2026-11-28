@@ -219,28 +219,16 @@ function barcodesBatch(db, ids) {
 function convertDrafts(db, uploadsDir, payload = {}) {
   ensureLabelDrafts(db);
   inventory.ensureCollections(db);
-  const ids = Array.isArray(payload.ids) ? payload.ids : [];
-  if (ids.length !== 1) {
-    throw httpError(400, "Convert one label at a time so each piece keeps its own details.");
+  const ids = Array.isArray(payload.ids) ? [...new Set(payload.ids.filter(Boolean))] : [];
+  if (!ids.length) {
+    throw httpError(400, "Select at least one label to convert.");
   }
 
-  const draft = findById(db, ids[0]);
-  if (!draft) throw httpError(404, "Label draft not found.");
-  if (draft.status === "converted") {
-    throw httpError(409, "That label was already converted to inventory.");
-  }
-
-  const name = text(payload.name, 120) || text(draft.name, 120);
-  if (name.length < 2) throw httpError(400, "Enter a product name for this piece.");
-  const category = text(payload.category, 60) || text(draft.category, 60);
-  if (!category) throw httpError(400, "Choose a category.");
+  const single = ids.length === 1;
+  const fallbackCategory = text(payload.category, 60);
   const audienceRaw = text(payload.audience, 20);
   const audience = inventory.AUDIENCES.includes(audienceRaw) ? audienceRaw : "";
   if (!audience) throw httpError(400, "Choose who it is for (Men, Women, Children, or Unisex).");
-  const allowed = inventory.allowedAudiencesForCategory(category);
-  if (!allowed.includes(audience)) {
-    throw httpError(400, `“${category}” cannot be assigned to ${audience}. Allowed: ${allowed.join(", ")}.`);
-  }
 
   const stock =
     payload.stock === undefined || payload.stock === ""
@@ -249,35 +237,79 @@ function convertDrafts(db, uploadsDir, payload = {}) {
   const color = text(payload.color, 40);
   const listed = payload.listed === true;
 
-  const item = inventory.createItem(db, {
-    name,
-    barcode: draft.barcode,
-    fromLabelDraft: true,
-    price: draft.price,
-    size: draft.size || text(payload.size, 20),
-    category,
-    audience,
-    color,
-    stock,
-    notes: draft.note || text(payload.notes, 400),
-    listed,
-    image: "",
-  });
+  const created = [];
+  const skipped = [];
 
-  if (draft.image) {
-    item.image = copyImageToInventory(uploadsDir, draft.image, item.id);
+  for (const id of ids) {
+    const draft = findById(db, id);
+    if (!draft) {
+      if (single) throw httpError(404, "Label draft not found.");
+      skipped.push({ id, reason: "Label draft not found." });
+      continue;
+    }
+    if (draft.status === "converted") {
+      if (single) throw httpError(409, "That label was already converted to inventory.");
+      skipped.push({ id, barcode: draft.barcode, reason: "Already converted." });
+      continue;
+    }
+
+    const name = single
+      ? text(payload.name, 120) || text(draft.name, 120)
+      : text(draft.name, 120) || text(payload.name, 120) || draft.barcode;
+    if (name.length < 2) {
+      if (single) throw httpError(400, "Enter a product name for this piece.");
+      skipped.push({ id, barcode: draft.barcode, reason: "Missing product name." });
+      continue;
+    }
+
+    const category = single
+      ? fallbackCategory || text(draft.category, 60)
+      : (payload.keepDraftCategory && text(draft.category, 60)) || fallbackCategory || text(draft.category, 60);
+    if (!category) {
+      if (single) throw httpError(400, "Choose a category.");
+      skipped.push({ id, barcode: draft.barcode, reason: "Missing category." });
+      continue;
+    }
+
+    const allowed = inventory.allowedAudiencesForCategory(category);
+    if (!allowed.includes(audience)) {
+      const msg = `“${category}” cannot be assigned to ${audience}. Allowed: ${allowed.join(", ")}.`;
+      if (single) throw httpError(400, msg);
+      skipped.push({ id, barcode: draft.barcode, reason: msg });
+      continue;
+    }
+
+    const item = inventory.createItem(db, {
+      name,
+      barcode: draft.barcode,
+      fromLabelDraft: true,
+      price: draft.price,
+      size: draft.size || text(payload.size, 20),
+      category,
+      audience,
+      color,
+      stock,
+      notes: draft.note || text(payload.notes, 400),
+      listed,
+      image: "",
+    });
+
+    if (draft.image) {
+      item.image = copyImageToInventory(uploadsDir, draft.image, item.id);
+    }
+
+    draft.name = name;
+    draft.status = "converted";
+    draft.inventoryItemId = item.id;
+    draft.updatedAt = new Date().toISOString();
+    created.push({ draft, item });
   }
 
-  draft.name = name;
-  draft.status = "converted";
-  draft.inventoryItemId = item.id;
-  draft.updatedAt = new Date().toISOString();
-
   return {
-    created: [{ draft, item }],
-    skipped: [],
-    createdCount: 1,
-    skippedCount: 0,
+    created,
+    skipped,
+    createdCount: created.length,
+    skippedCount: skipped.length,
   };
 }
 

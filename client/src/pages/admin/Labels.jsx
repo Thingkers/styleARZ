@@ -275,12 +275,14 @@ export default function Labels() {
     setError("");
   }
 
-  function openConvert(item) {
-    if (!item || item.status !== "draft") return;
-    setConvertItem(item);
+  function openConvert(target) {
+    const list = (Array.isArray(target) ? target : [target]).filter((item) => item && item.status === "draft");
+    if (!list.length) return;
+    const first = list[0];
+    setConvertItem(list);
     setConvertForm({
-      name: item.name || "",
-      category: item.category || "Shirt",
+      name: list.length === 1 ? first.name || "" : "",
+      category: first.category || "Shirt",
       audience: "Unisex",
       color: "",
       stock: "1",
@@ -336,16 +338,18 @@ export default function Labels() {
 
   async function convertOne(event) {
     event.preventDefault();
-    if (!convertItem) return;
+    const list = Array.isArray(convertItem) ? convertItem : convertItem ? [convertItem] : [];
+    if (!list.length) return;
     setBusy(true);
     setError("");
     try {
       const result = await api("/api/labels/convert", {
         method: "POST",
         body: {
-          ids: [convertItem.id],
+          ids: list.map((entry) => entry.id),
           name: convertForm.name,
           category: convertForm.category,
+          keepDraftCategory: list.length > 1,
           audience: convertForm.audience,
           color: convertForm.color,
           stock: Number(convertForm.stock) || 1,
@@ -353,12 +357,14 @@ export default function Labels() {
         },
       });
       setConvertItem(null);
-      setSelected((current) => {
-        const next = new Set(current);
-        next.delete(convertItem.id);
-        return next;
-      });
-      setNotice(`Converted ${result.created[0].item.name} · barcode ${result.created[0].item.barcode}.`);
+      const convertedIds = new Set((result.created || []).map((entry) => entry.draft?.id).filter(Boolean));
+      setSelected((current) => new Set([...current].filter((id) => !convertedIds.has(id))));
+      if (result.createdCount === 1 && result.created[0]?.item) {
+        setNotice(`Converted ${result.created[0].item.name} · barcode ${result.created[0].item.barcode}.`);
+      } else {
+        const skippedNote = result.skippedCount ? ` (${result.skippedCount} skipped)` : "";
+        setNotice(`Converted ${result.createdCount} labels to inventory${skippedNote}.`);
+      }
       await load();
     } catch (err) {
       setError(err.message);
@@ -370,15 +376,17 @@ export default function Labels() {
   if (!items) return error ? <p className="error">{error}</p> : <Loading />;
 
   const draftCount = items.filter((item) => item.status === "draft").length;
-  const singleSelected =
-    selected.size === 1 ? order.find((item) => selected.has(item.id) && item.status === "draft") : null;
+  const selectedDrafts = order.filter((item) => selected.has(item.id) && item.status === "draft");
+  const convertList = Array.isArray(convertItem) ? convertItem : convertItem ? [convertItem] : [];
+  const convertSingle = convertList.length === 1 ? convertList[0] : null;
+  const hasUnnamedInBatch = convertList.length > 1 && convertList.some((entry) => !String(entry.name || "").trim());
 
   return (
     <div className={`ql-page paper-${preset.kind} preset-${preset.id} shape-${shape}`}>
       <div className="ql-toolbar no-print">
         <div>
           <h2>Quick Labels</h2>
-          <p className="muted">Capture on phone, edit details anytime, print a batch, convert one piece at a time.</p>
+          <p className="muted">Capture on phone, edit details anytime, print a batch, convert one or all selected to inventory.</p>
         </div>
         <div className="ql-toolbar-actions">
           <Link className="btn solid" to="/admin/labels/capture">
@@ -531,10 +539,14 @@ export default function Labels() {
               <button
                 type="button"
                 className="btn line"
-                disabled={!singleSelected || busy}
-                onClick={() => openConvert(singleSelected)}
+                disabled={!selectedDrafts.length || busy}
+                onClick={() => openConvert(selectedDrafts)}
               >
-                Convert selected (one)
+                {selectedDrafts.length > 1
+                  ? `Convert selected (${selectedDrafts.length})`
+                  : selectedDrafts.length === 1
+                    ? "Convert selected (1)"
+                    : "Convert selected"}
               </button>
               <button type="button" className="text-link" disabled={!selected.size || busy} onClick={removeSelected}>
                 Delete selected
@@ -673,23 +685,35 @@ export default function Labels() {
         </Modal>
       )}
 
-      {convertItem && (
-        <Modal title="Convert to inventory" onClose={() => setConvertItem(null)}>
+      {convertList.length > 0 && (
+        <Modal
+          title={convertSingle ? "Convert to inventory" : `Convert ${convertList.length} labels to inventory`}
+          onClose={() => setConvertItem(null)}
+        >
           <form className="ql-convert" onSubmit={convertOne}>
-            <p className="muted">
-              One label only · barcode <strong>{convertItem.barcode}</strong> stays the same.
-            </p>
-            <label>
-              Product name
-              <input
-                required
-                minLength={2}
-                maxLength={120}
-                value={convertForm.name}
-                onChange={(event) => setConvertForm({ ...convertForm, name: event.target.value })}
-                placeholder="Required for inventory"
-              />
-            </label>
+            {convertSingle ? (
+              <p className="muted">
+                One label · barcode <strong>{convertSingle.barcode}</strong> stays the same.
+              </p>
+            ) : (
+              <p className="muted">
+                Converting <strong>{convertList.length} labels</strong>. Each keeps its own name, price, size, photo,
+                and barcode.
+              </p>
+            )}
+            {(convertSingle || hasUnnamedInBatch) && (
+              <label>
+                {convertSingle ? "Product name" : "Default name for unnamed labels"}
+                <input
+                  required={Boolean(convertSingle)}
+                  minLength={convertSingle ? 2 : undefined}
+                  maxLength={120}
+                  value={convertForm.name}
+                  onChange={(event) => setConvertForm({ ...convertForm, name: event.target.value })}
+                  placeholder={convertSingle ? "Required for inventory" : "Optional — named labels keep their own"}
+                />
+              </label>
+            )}
             <CategoryField
               label="Category"
               value={convertForm.category}
