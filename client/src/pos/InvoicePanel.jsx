@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { money, prettyDateTime } from "../format";
 import { printInvoiceElement } from "./printInvoice";
@@ -41,6 +41,7 @@ export default function InvoicePanel({
   compact = false,
   asModal = false,
 }) {
+  const invoiceRef = useRef(null);
   const [phone, setPhone] = useState(sale?.customerPhone || "");
   const [smsBusy, setSmsBusy] = useState(false);
   const [smsError, setSmsError] = useState("");
@@ -86,7 +87,7 @@ export default function InvoicePanel({
   if (!sale) return null;
 
   function printInvoice() {
-    const source = document.getElementById("pos-invoice-print");
+    const source = invoiceRef.current || document.getElementById("pos-invoice-print");
     if (!source) return;
     printInvoiceElement(source, preset, sale.receiptNo || sale.id || "Invoice", printGap);
   }
@@ -198,6 +199,7 @@ export default function InvoicePanel({
       </div>
 
       <article
+        ref={invoiceRef}
         className={`pos-invoice preset-${preset.id} kind-${preset.kind}`}
         id="pos-invoice-print"
         style={{
