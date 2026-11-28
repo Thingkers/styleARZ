@@ -40,7 +40,7 @@ export default function Home() {
         const online = productData.products || [];
         const picks = online.filter((product) => product.featured);
         const rest = online.filter((product) => !product.featured);
-        setProducts([...picks, ...rest].slice(0, 24));
+        setProducts([...picks, ...rest]);
         setProductsLoading(false);
         setCollections(collectionData.collections || []);
         setLooks(lookData.looks);
