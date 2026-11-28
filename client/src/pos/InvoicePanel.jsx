@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { money, prettyDateTime } from "../format";
 import { printInvoiceElement } from "./printInvoice";
-import { printSaleDirect } from "./qzPrint";
+import { buildReceiptBytes } from "./receiptBytes";
+import { DEFAULT_QZ_PRINTER, QZ_DOWNLOAD_URL, findQzPrinter, printRawBytes } from "./qzPrint";
 import PrinterSetupHelp from "../pages/admin/PrinterSetupHelp";
 import { DEFAULT_PRINTER, invoicePaperFromJob, loadPrinterSettings } from "../pages/admin/printerSettings";
 
@@ -49,6 +50,7 @@ export default function InvoicePanel({
   const [smsNotice, setSmsNotice] = useState("");
   const [presetId, setPresetId] = useState("shop");
   const [senderPhone, setSenderPhone] = useState("");
+  const [qzPrinterName, setQzPrinterName] = useState(() => localStorage.getItem("sa-qz-printer") || DEFAULT_QZ_PRINTER);
   const [directBusy, setDirectBusy] = useState(false);
   const [directError, setDirectError] = useState("");
   const [directNotice, setDirectNotice] = useState("");
@@ -67,6 +69,10 @@ export default function InvoicePanel({
   useEffect(() => {
     localStorage.setItem("sa-invoice-gap", String(topGap));
   }, [topGap]);
+
+  useEffect(() => {
+    localStorage.setItem("sa-qz-printer", String(qzPrinterName));
+  }, [qzPrinterName]);
 
   useEffect(() => {
     loadPrinterSettings()
@@ -96,30 +102,17 @@ export default function InvoicePanel({
     printInvoiceElement(source, preset, sale.receiptNo || sale.id || "Invoice", printGap);
   }
 
-  /**
-   * Prints the receipt straight to the printer through QZ Tray (no browser dialog).
-   * On a device without QZ Tray (a phone or tablet) the receipt goes to the desk printer queue instead.
-   */
+  /** Raw ESC/POS straight to the Windows printer through QZ Tray. Skips the browser print dialog. */
   async function printDirect() {
-    const synced = Boolean(sale.id) && !String(sale.id).startsWith("offline_");
     setDirectBusy(true);
     setDirectError("");
     setDirectNotice("");
     try {
-      const printer = await printSaleDirect(sale, preset.w || 56);
-      setDirectNotice(`Printed on ${printer}.`);
-      if (synced) api(`/api/pos/sales/${encodeURIComponent(sale.id)}/printed`, { method: "POST" }).catch(() => {});
+      const printerName = await findQzPrinter(qzPrinterName.trim() || DEFAULT_QZ_PRINTER);
+      await printRawBytes(printerName, buildReceiptBytes(sale, preset.w || 56));
+      setDirectNotice(`Sent to ${printerName}.`);
     } catch (err) {
-      if (err?.qzConnection && synced) {
-        try {
-          await api(`/api/pos/sales/${encodeURIComponent(sale.id)}/print-request`, { method: "POST" });
-          setDirectNotice("This device has no printer link, so the receipt was sent to the desk printer.");
-        } catch (queueErr) {
-          setDirectError(queueErr.message || "Could not send the receipt to the desk printer.");
-        }
-      } else {
-        setDirectError(err?.message || "Could not print the receipt.");
-      }
+      setDirectError(err?.message || `Could not print. Install QZ Tray from ${QZ_DOWNLOAD_URL}.`);
     } finally {
       setDirectBusy(false);
     }
@@ -207,6 +200,17 @@ export default function InvoicePanel({
                 step="0.5"
                 value={topGap}
                 onChange={(event) => setTopGap(event.target.value)}
+              />
+            </label>
+          )}
+          {preset.kind === "thermal" && (
+            <label className="pos-invoice-preset">
+              Windows printer (QZ)
+              <input
+                type="text"
+                value={qzPrinterName}
+                onChange={(event) => setQzPrinterName(event.target.value)}
+                placeholder={DEFAULT_QZ_PRINTER}
               />
             </label>
           )}

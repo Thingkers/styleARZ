@@ -14,7 +14,6 @@ import { Notifications, Planner, Profile, Wardrobe, Wishlist } from "./pages/Acc
 import Admin from "./pages/Admin";
 import Pos from "./pages/Pos";
 import PosScan from "./pages/PosScan";
-import ReceiptQueue from "./pos/ReceiptQueue";
 
 function RequireAuth({ children }) {
   const { user, ready } = useAuth();
@@ -124,7 +123,6 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <ReceiptQueue />
     </Layout>
   );
 }
