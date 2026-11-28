@@ -288,7 +288,7 @@ function pageNumbers(current, total) {
 
 export default function HomeCasualsShowcase({ products, loading, error }) {
   const [filter, setFilter] = useState("all");
-  const [mode, setMode] = useState("slider"); // "slider" | "grid"
+  const [mode, setMode] = useState("grid"); // "grid" (default 2 rows = 8 items) | "slider"
   const [page, setPage] = useState(1);
   const [quickProduct, setQuickProduct] = useState(null);
   const trackRef = useRef(null);
@@ -371,64 +371,82 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
           <div className="home-view-switch" role="group" aria-label="Layout">
             <button
               type="button"
-              className={mode === "slider" ? "is-active" : ""}
-              onClick={() => setMode("slider")}
-            >
-              Slider
-            </button>
-            <button
-              type="button"
               className={mode === "grid" ? "is-active" : ""}
               onClick={() => setMode("grid")}
             >
               Grid
+            </button>
+            <button
+              type="button"
+              className={mode === "slider" ? "is-active" : ""}
+              onClick={() => setMode("slider")}
+            >
+              Slider
             </button>
           </div>
           <Link to="/shop">Shop all ({products.length})</Link>
         </div>
       </div>
 
-      {!error && products.length > 0 && filterOptions.length > 1 && (
+      {!error && products.length > 0 && (
         <div className="home-casuals-bar">
-          <div className="home-casuals-filters" role="tablist" aria-label="Filter collection">
-            {filterOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === opt.id}
-                className={`chip${filter === opt.id ? " is-active" : ""}`}
-                onClick={() => setFilter(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          {filterOptions.length > 1 ? (
+            <div className="home-casuals-filters" role="tablist" aria-label="Filter collection">
+              {filterOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === opt.id}
+                  className={`chip${filter === opt.id ? " is-active" : ""}`}
+                  onClick={() => setFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div />
+          )}
 
           {totalPages > 1 && (
-            <div className="home-slider-arrows" aria-label="Slide products">
+            <nav className="home-pagination home-pagination-top" aria-label="Collection pages">
               <button
                 type="button"
-                className="home-arrow-btn"
+                className="home-page-btn"
                 disabled={safePage <= 1}
                 onClick={() => goToPage(safePage - 1)}
-                aria-label="Previous page"
               >
-                ‹
+                ← Prev
               </button>
-              <span className="home-page-readout">
-                {safePage} / {totalPages}
-              </span>
+              <div className="home-page-numbers">
+                {pageNumbers(safePage, totalPages).map((entry, idx) =>
+                  entry === "…" ? (
+                    <span key={`gap-${idx}`} className="home-page-gap">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={entry}
+                      type="button"
+                      className={`home-page-num${entry === safePage ? " is-active" : ""}`}
+                      aria-current={entry === safePage ? "page" : undefined}
+                      onClick={() => goToPage(entry)}
+                    >
+                      {entry}
+                    </button>
+                  )
+                )}
+              </div>
               <button
                 type="button"
-                className="home-arrow-btn"
+                className="home-page-btn"
                 disabled={safePage >= totalPages}
                 onClick={() => goToPage(safePage + 1)}
-                aria-label="Next page"
               >
-                ›
+                Next →
               </button>
-            </div>
+            </nav>
           )}
         </div>
       )}
@@ -460,49 +478,6 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
             <InteractiveCard key={product.id} product={product} onQuickView={setQuickProduct} />
           ))}
         </div>
-      )}
-
-      {!error && !loading && totalPages > 1 && (
-        <nav className="home-pagination" aria-label="Collection pages">
-          <button
-            type="button"
-            className="home-page-btn"
-            disabled={safePage <= 1}
-            onClick={() => goToPage(safePage - 1)}
-          >
-            ← Prev
-          </button>
-          <div className="home-page-numbers">
-            {pageNumbers(safePage, totalPages).map((entry, idx) =>
-              entry === "…" ? (
-                <span key={`gap-${idx}`} className="home-page-gap">
-                  …
-                </span>
-              ) : (
-                <button
-                  key={entry}
-                  type="button"
-                  className={`home-page-num${entry === safePage ? " is-active" : ""}`}
-                  aria-current={entry === safePage ? "page" : undefined}
-                  onClick={() => goToPage(entry)}
-                >
-                  {entry}
-                </button>
-              )
-            )}
-          </div>
-          <button
-            type="button"
-            className="home-page-btn"
-            disabled={safePage >= totalPages}
-            onClick={() => goToPage(safePage + 1)}
-          >
-            Next →
-          </button>
-          <span className="home-page-meta">
-            Page {safePage} of {totalPages} · {filtered.length} products
-          </span>
-        </nav>
       )}
 
       {quickProduct && <QuickViewModal product={quickProduct} onClose={() => setQuickProduct(null)} />}
