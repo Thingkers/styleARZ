@@ -13,7 +13,6 @@ import {
   sizesForCategory,
   allowedAudiencesForCategory,
   barcodeSrc,
-  categoriesForAudience,
   categoryName,
   fetchBarcodes,
   stockLevel,
@@ -620,7 +619,14 @@ export function InventoryList() {
 function ItemFields({ form, onChange, suggestions, multiSize = false, colourHint }) {
   const rules = suggestions.rules || CATEGORY_AUDIENCE_RULES;
   const audience = AUDIENCES.includes(form.audience) ? form.audience : "Unisex";
-  const categoryOptions = categoriesForAudience(suggestions.categories, audience, rules);
+  // Every category is always offered; the Collection only narrows what is allowed for hard-ruled ones (Saree = Women).
+  const categoryOptions = (() => {
+    const names = (suggestions.categories || []).map(categoryName).filter(Boolean);
+    const current = form.category.trim();
+    return current && !names.some((value) => value.toLowerCase() === current.toLowerCase())
+      ? [current, ...names]
+      : names;
+  })();
   const audienceOptions = form.category.trim()
     ? allowedAudiencesForCategory(form.category, rules)
     : AUDIENCES;
@@ -669,11 +675,11 @@ function ItemFields({ form, onChange, suggestions, multiSize = false, colourHint
           value={audienceOptions.includes(audience) ? audience : audienceOptions[0] || ""}
           onChange={(event) => {
             const nextAudience = event.target.value;
-            const allowed = categoriesForAudience(suggestions.categories, nextAudience, rules);
+            const keep = !form.category.trim() || allowedAudiencesForCategory(form.category, rules).includes(nextAudience);
             onChange({
               ...form,
               audience: nextAudience,
-              category: allowed.includes(form.category) ? form.category : "",
+              category: keep ? form.category : "",
             });
           }}
         >

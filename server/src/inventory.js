@@ -263,6 +263,7 @@ function createItem(db, input = {}) {
     version: 1,
   };
   db.inventoryItems.unshift(item);
+  includeCategoryAudience(db, category, audience);
   return item;
 }
 
@@ -654,6 +655,20 @@ function listCategories(db) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** An item saved as category X in collection Y makes X available under Y (shop filters stay in sync). */
+function includeCategoryAudience(db, category, audience) {
+  const name = text(category, 60);
+  if (!name || !AUDIENCES.includes(audience)) return;
+  const index = findCategoryIndex(db, name);
+  if (index < 0) return;
+  const entry = db.inventoryCategories[index];
+  if (!entry || typeof entry !== "object") return;
+  if (!allowedAudiencesForCategory(name).includes(audience)) return;
+  const current = Array.isArray(entry.audiences) ? entry.audiences : [];
+  if (current.includes(audience)) return;
+  entry.audiences = [...current, audience];
+}
+
 function findCategoryIndex(db, name) {
   const current = text(name, 60).toLowerCase();
   return db.inventoryCategories.findIndex((entry) => categoryName(entry).toLowerCase() === current);
@@ -773,6 +788,9 @@ function updateItem(db, id, patch = {}) {
   }
 
   Object.assign(item, next);
+  if (patch.category !== undefined || patch.audience !== undefined) {
+    includeCategoryAudience(db, item.category, item.audience || "Unisex");
+  }
   item.updatedAt = new Date().toISOString();
   item.version += 1;
   return item;

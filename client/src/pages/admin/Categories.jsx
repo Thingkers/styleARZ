@@ -9,7 +9,7 @@ export default function Categories() {
   const [audiences, setAudiences] = useState(AUDIENCES);
   const [rules, setRules] = useState(CATEGORY_AUDIENCE_RULES);
   const [name, setName] = useState("");
-  const [selectedAudiences, setSelectedAudiences] = useState(["Women"]);
+  const [selectedAudiences, setSelectedAudiences] = useState(AUDIENCES);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,10 +31,8 @@ export default function Categories() {
   }, []);
 
   useEffect(() => {
-    setSelectedAudiences((current) => {
-      const next = current.filter((entry) => createAllowed.includes(entry));
-      return next.length ? next : createAllowed.slice(0, 1);
-    });
+    // A new category starts in every collection it is allowed in. No need to pick any.
+    setSelectedAudiences(createAllowed.slice());
   }, [createAllowed]);
 
   function toggleAudience(value, allowed) {
@@ -48,17 +46,13 @@ export default function Categories() {
     event.preventDefault();
     const allowed = allowedAudiencesForCategory(name, rules);
     const picked = selectedAudiences.filter((entry) => allowed.includes(entry));
-    if (!picked.length) {
-      setError(`“${name.trim() || "This category"}” only allows: ${allowed.join(", ")}.`);
-      return;
-    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const data = await api("/api/inventory/categories", {
         method: "POST",
-        body: { name, audiences: picked },
+        body: { name, audiences: picked.length ? picked : allowed },
       });
       setCategories(data.categories);
       if (data.rules) setRules(data.rules);
@@ -154,7 +148,7 @@ export default function Categories() {
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Denim" required />
         </label>
         <fieldset className="inv-audience-fieldset">
-          <legend>Collections</legend>
+          <legend>Collections <em className="muted">(optional — new categories appear everywhere by default)</em></legend>
           <div className="inv-audience-picks" role="group" aria-label="Collections">
             {audiences.map((value) => {
               const allowed = createAllowed.includes(value);

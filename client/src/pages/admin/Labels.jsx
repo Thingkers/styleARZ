@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money, prettyDateTime } from "../../format";
 import { Empty, Loading, Modal } from "../../components/ui";
-import { CATEGORIES, QUICK_SIZES, allowedAudiencesForCategory, barcodeSrc } from "./inventoryUtils";
+import { CATEGORIES, QUICK_SIZES, allowedAudiencesForCategory, barcodeSrc, categoryName } from "./inventoryUtils";
 import { labelOrientation, printAlignmentTest, printQuickLabels, resolveLabelPreset } from "./printLabels";
 import { loadPrinterSettings, paperFromJob } from "./printerSettings";
 import LabelPaperPicker from "./LabelPaperPicker";
@@ -58,6 +58,7 @@ export default function Labels() {
   const [selected, setSelected] = useState(() => new Set());
   const [rangeAnchor, setRangeAnchor] = useState(null);
   const [labels, setLabels] = useState({});
+  const [categoryList, setCategoryList] = useState(CATEGORIES);
   const [presetId, setPresetId] = useState(() => localStorage.getItem("sa-ql-preset-v2") || "t-38x25");
   const [orientation, setOrientation] = useState(() => localStorage.getItem("sa-ql-orient") || "landscape");
   const [topGap, setTopGap] = useState(() => localStorage.getItem("sa-ql-gap") || "2.5");
@@ -93,6 +94,16 @@ export default function Labels() {
   const printOrientation = preset.id === "shop" ? "landscape" : orientation;
   const printGap = preset.id === "shop" ? preset.topGap : topGap;
   const orient = labelOrientation(preset, printOrientation);
+  useEffect(() => {
+    // Shop categories added under Admin → Categories show up here without a code change.
+    api("/api/inventory/categories")
+      .then((data) => {
+        const names = (data.categories || []).map(categoryName).filter(Boolean);
+        if (names.length) setCategoryList(names);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     localStorage.setItem("sa-ql-preset-v2", presetId);
   }, [presetId]);
@@ -652,7 +663,7 @@ export default function Labels() {
                 value={convertForm.category}
                 onChange={(event) => setConvertForm({ ...convertForm, category: event.target.value })}
               >
-                {CATEGORIES.map((name) => (
+                {categoryList.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
