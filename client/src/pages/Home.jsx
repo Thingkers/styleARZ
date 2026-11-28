@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useDocumentTitle } from "../hooks";
-import ProductCard from "../components/ProductCard";
-import { Loading } from "../components/ui";
+import HomeCasualsShowcase from "../components/HomeCasualsShowcase";
 import { FEATURED_CATEGORIES } from "../components/CategoryIcons";
 import HeroOfferSlides from "../components/HeroOfferSlides";
 import HeroWinterStrip from "../components/HeroWinterStrip";
@@ -12,6 +11,7 @@ import { WINTER_COLLECTION } from "../home/features";
 export default function Home() {
   useDocumentTitle("");
   const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const [collections, setCollections] = useState([]);
   const [looks, setLooks] = useState([]);
   const [posts, setPosts] = useState([]);
@@ -40,13 +40,17 @@ export default function Home() {
         const online = productData.products || [];
         const picks = online.filter((product) => product.featured);
         const rest = online.filter((product) => !product.featured);
-        setProducts([...picks, ...rest].slice(0, 8));
+        setProducts([...picks, ...rest].slice(0, 24));
+        setProductsLoading(false);
         setCollections(collectionData.collections || []);
         setLooks(lookData.looks);
         setPosts(postData.posts.slice(0, 3));
         setDeck(offerData.deck && Array.isArray(offerData.deck.cards) && offerData.deck.cards.length ? offerData.deck : null);
       })
-      .catch((err) => setError(err.message));
+      .catch((err) => {
+        setProductsLoading(false);
+        setError(err.message);
+      });
   }, []);
 
   const hasOfferDeck = Boolean(deck?.cards?.length);
@@ -110,6 +114,8 @@ export default function Home() {
         <li>Free shipping over ৳8,000</li>
       </ul>
 
+      <HomeCasualsShowcase products={products} loading={productsLoading} error={error} />
+
       <section className="wrap winter-collection reveal" aria-label="Winter collection">
         <div className="section-head">
           <div>
@@ -156,23 +162,6 @@ export default function Home() {
           </Link>
         </section>
       )}
-
-      <section className="wrap reveal">
-        <div className="section-head">
-          <div>
-            <p className="kicker">01 — Casuals</p>
-            <h2>Opening pieces from the export floor</h2>
-          </div>
-          <Link to="/shop">View all</Link>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {!error && products.length === 0 && <Loading />}
-        <div className="product-grid">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
 
       <section className="wrap reveal">
         <div className="section-head">

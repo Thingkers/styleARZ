@@ -17,6 +17,7 @@ import Labels from "./admin/Labels";
 import PosSales from "./admin/PosSales";
 import Settings from "./admin/Settings";
 import PrinterRolls from "./admin/PrinterRolls";
+import ProductDetails from "./admin/ProductDetails";
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
 import Messages from "./admin/Messages";
@@ -42,11 +43,15 @@ const ADMIN_SECTIONS = [
     id: "storefront",
     label: "Storefront",
     match: (path) =>
-      path.startsWith("/admin/home") || path.startsWith("/admin/products") || path.startsWith("/admin/moderation"),
+      path.startsWith("/admin/home") ||
+      path.startsWith("/admin/products") ||
+      path.startsWith("/admin/product-details") ||
+      path.startsWith("/admin/moderation"),
     links: [
       { to: "/admin/home", label: "Home collections", hint: "Audience tiles" },
       { to: "/admin/home-products", label: "Home products", hint: "Display pieces" },
       { to: "/admin/products", label: "Products", hint: "Catalog order" },
+      { to: "/admin/product-details", label: "Product details", hint: "Edit info & colours" },
       { to: "/admin/moderation", label: "Moderation", hint: "Community posts" },
     ],
   },
@@ -56,13 +61,11 @@ const ADMIN_SECTIONS = [
     match: (path) =>
       path.startsWith("/admin/inventory") ||
       path.startsWith("/admin/labels") ||
-      path.startsWith("/admin/barcodes") ||
-      path.startsWith("/admin/printer"),
+      path.startsWith("/admin/barcodes"),
     links: [
       { to: "/admin/inventory", label: "Inventory", hint: "Stock & variants" },
       { to: "/admin/labels", label: "Quick Labels", hint: "Shelf tags" },
       { to: "/admin/barcodes", label: "Barcodes", hint: "Print codes" },
-      { to: "/admin/printer", label: "Printer rolls", hint: "Label & invoice size" },
     ],
   },
   {
@@ -80,6 +83,7 @@ const ADMIN_SECTIONS = [
     ownerOnly: true,
     match: (path) =>
       path.startsWith("/admin/settings") ||
+      path.startsWith("/admin/printer") ||
       path.startsWith("/admin/messages") ||
       path.startsWith("/admin/offers") ||
       path.startsWith("/admin/categories") ||
@@ -87,6 +91,7 @@ const ADMIN_SECTIONS = [
       path.startsWith("/admin/users"),
     links: [
       { to: "/admin/settings", label: "Settings", hint: "SMS" },
+      { to: "/admin/printer", label: "Printer rolls", hint: "Label & invoice size" },
       { to: "/admin/messages", label: "Messages", hint: "Bulk SMS" },
       { to: "/admin/offers", label: "Offers", hint: "Grand opening" },
       { to: "/admin/categories", label: "Categories", hint: "Catalog groups" },
@@ -230,6 +235,7 @@ function AdminShell() {
             <Route path="printer" element={<PrinterRolls />} />
             <Route path="pos-sales" element={<PosSales />} />
             <Route path="products" element={<Products />} />
+            <Route path="product-details" element={<ProductDetails />} />
             <Route path="orders" element={<Orders />} />
             <Route path="moderation" element={<Moderation />} />
             <Route

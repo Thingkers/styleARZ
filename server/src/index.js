@@ -992,8 +992,27 @@ app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
     if (req.body.audience !== undefined && inventory.AUDIENCES.includes(req.body.audience)) {
       product.audience = req.body.audience;
     }
+    if (req.body.category !== undefined) {
+      const cat = String(req.body.category || "").trim().slice(0, 60);
+      if (cat) product.category = cat;
+    }
     if (req.body.description !== undefined) {
       product.description = String(req.body.description || "").trim().slice(0, 400);
+    }
+    if (req.body.details !== undefined) {
+      product.details = inventory.normalizeStringList(req.body.details, 16, 160);
+    }
+    if (req.body.colors !== undefined) {
+      const colors = inventory.normalizeColors(req.body.colors);
+      if (!colors.length) return fail(res, 400, "Add at least one colour.");
+      product.colors = colors;
+    }
+    if (req.body.occasions !== undefined) {
+      const occasions = inventory.normalizeStringList(req.body.occasions, 10, 40);
+      product.occasions = occasions.length ? occasions : ["Everyday"];
+    }
+    if (req.body.grade !== undefined) {
+      product.grade = String(req.body.grade || "").trim().slice(0, 20) || "A";
     }
     if (req.body.sortOrder !== undefined) {
       const order = Number(req.body.sortOrder);
@@ -1007,18 +1026,25 @@ app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
     await store.save();
     return res.json({ product });
   }
-  if (req.body.listed !== undefined) {
-    inventory.setStyleListed(db, req.params.id, Boolean(req.body.listed));
-  }
-  const item = inventory.updateItem(db, req.params.id, {
-    featured: req.body.featured,
-    sortOrder: req.body.sortOrder,
+  const updated = inventory.updateStyleDetails(db, req.params.id, {
+    name: req.body.name,
     price: req.body.price,
     stock: req.body.stock,
-    name: req.body.name,
+    audience: req.body.audience,
+    category: req.body.category,
+    color: req.body.color,
+    colorHex: req.body.colorHex,
+    colors: req.body.colors,
+    description: req.body.description,
+    details: req.body.details,
+    occasions: req.body.occasions,
+    grade: req.body.grade,
+    listed: req.body.listed,
+    featured: req.body.featured,
+    sortOrder: req.body.sortOrder,
   });
   await store.save();
-  res.json({ product: inventory.toShopProduct(item) });
+  res.json({ product: updated });
 }));
 
 app.put("/api/admin/catalog-order", requireAdmin, handle(async (req, res) => {

@@ -435,8 +435,17 @@ function toGroupedShopProduct(items) {
   const stock = Object.values(sizeStock).reduce((sum, value) => sum + value, 0);
   const colorName = primary.color || "Default";
   const hex = primary.colorHex && /^#[0-9a-fA-F]{3,8}$/.test(primary.colorHex) ? primary.colorHex : "#4e4e4e";
+  const customColors = normalizeColors(primary.colors);
+  const colors = customColors.length ? customColors : [{ name: colorName, hex }];
+  const customDetails = normalizeStringList(primary.details, 16, 160);
+  const defaultDetails = [
+    sizes.length > 1 ? `Sizes ${sizes.join(", ")}` : sizes[0] ? `Size ${sizes[0]}` : null,
+    primary.color ? `Colour ${primary.color}` : null,
+  ].filter(Boolean);
+  const customOccasions = normalizeStringList(primary.occasions, 10, 40);
   return {
     id: styleId,
+    primaryItemId: primary.id,
     name: primary.name,
     audience: AUDIENCES.includes(primary.audience) ? primary.audience : "Unisex",
     category: primary.category || "Retail",
@@ -447,20 +456,44 @@ function toGroupedShopProduct(items) {
     variantIds,
     featured: sorted.some((item) => item.featured),
     listed: sorted.some((item) => item.listed !== false),
-    grade: "A",
+    grade: primary.grade || "A",
     sizes: sizes.length ? sizes : ["One"],
-    colors: [{ name: colorName, hex }],
-    occasions: ["Everyday"],
+    colors,
+    occasions: customOccasions.length ? customOccasions : ["Everyday"],
     image: images[0] || "/images/studio-table.jpg",
     images: images.length ? images : ["/images/studio-table.jpg"],
     description: primary.notes || `${primary.name} from the StyleARZ floor — also available in store.`,
-    details: [
-      sizes.length > 1 ? `Sizes ${sizes.join(", ")}` : sizes[0] ? `Size ${sizes[0]}` : null,
-      primary.color ? `Colour ${primary.color}` : null,
-    ].filter(Boolean),
+    details: customDetails.length ? customDetails : defaultDetails,
     source: "inventory",
     sortOrder: Number.isFinite(primary.sortOrder) ? primary.sortOrder : 9999,
   };
+}
+
+function normalizeColors(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const entry of input) {
+    if (!entry || typeof entry !== "object") continue;
+    const name = text(entry.name, 40);
+    if (!name) continue;
+    const rawHex = String(entry.hex || "").trim();
+    const hex = /^#[0-9a-fA-F]{3,8}$/.test(rawHex) ? rawHex : "#4e4e4e";
+    out.push({ name, hex });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function normalizeStringList(input, maxItems = 16, maxLen = 160) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const entry of input) {
+    const clean = text(entry, maxLen);
+    if (!clean || out.includes(clean)) continue;
+    out.push(clean);
+    if (out.length >= maxItems) break;
+  }
+  return out;
 }
 
 function nextSortOrder(db) {
@@ -554,6 +587,70 @@ function setStyleListed(db, id, listed) {
     count += 1;
   });
   return count;
+}
+
+/** Update shared product details (name, colour(s), description, bullets, category, etc.) across all sizes of an inventory style. */
+function updateStyleDetails(db, id, patch = {}) {
+  ensureCollections(db);
+  const seed = findById(db, id) || db.inventoryItems.find((item) => (item.styleId || item.id) === id);
+  if (!seed) throw httpError(404, "Item not found.");
+  const key = styleKey(seed);
+  const sharedStyle = seed.styleId || seed.id;
+  const group = db.inventoryItems.filter(
+    (item) => styleKey(item) === key || (item.styleId || item.id) === sharedStyle || item.id === seed.id
+  );
+  const shared = {};
+  if (patch.name !== undefined) {
+    const clean = text(patch.name, 120);
+    if (clean.length < 2) throw httpError(400, "Enter a product name.");
+    shared.name = clean;
+  }
+  if (patch.price !== undefined) shared.price = money(patch.price, "price");
+  if (patch.audience !== undefined) {
+    const aud = text(patch.audience, 20);
+    shared.audience = AUDIENCES.includes(aud) ? aud : "Unisex";
+  }
+  if (patch.category !== undefined) {
+    const cat = text(patch.category, 60);
+    if (cat) shared.category = cat;
+  }
+  const nextCategory = shared.category !== undefined ? shared.category : seed.category;
+  const nextAudience = shared.audience !== undefined ? shared.audience : seed.audience || "Unisex";
+  if (nextCategory && (patch.category !== undefined || patch.audience !== undefined)) {
+    assertAudienceAllowed(nextCategory, nextAudience);
+  }
+  if (patch.colors !== undefined) {
+    const colors = normalizeColors(patch.colors);
+    if (!colors.length) throw httpError(400, "Add at least one colour.");
+    shared.colors = colors;
+    shared.color = colors[0].name;
+    shared.colorHex = colors[0].hex;
+  } else {
+    if (patch.color !== undefined) shared.color = text(patch.color, 40);
+    if (patch.colorHex !== undefined) shared.colorHex = text(patch.colorHex, 20);
+  }
+  if (patch.description !== undefined) shared.notes = text(patch.description, 400);
+  if (patch.notes !== undefined) shared.notes = text(patch.notes, 400);
+  if (patch.details !== undefined) shared.details = normalizeStringList(patch.details, 16, 160);
+  if (patch.occasions !== undefined) shared.occasions = normalizeStringList(patch.occasions, 10, 40);
+  if (patch.grade !== undefined) shared.grade = text(patch.grade, 20) || "A";
+  if (patch.listed !== undefined) shared.listed = Boolean(patch.listed);
+  if (patch.featured !== undefined) shared.featured = Boolean(patch.featured);
+  if (patch.sortOrder !== undefined) shared.sortOrder = wholeNumber(patch.sortOrder, "Sort order");
+
+  const now = new Date().toISOString();
+  group.forEach((item) => {
+    Object.assign(item, shared);
+    item.updatedAt = now;
+    item.version = (item.version || 1) + 1;
+  });
+  if (patch.stock !== undefined) {
+    seed.stock = wholeNumber(patch.stock, "Stock");
+  }
+  if (patch.category !== undefined || patch.audience !== undefined) {
+    includeCategoryAudience(db, nextCategory, nextAudience);
+  }
+  return toGroupedShopProduct(group);
 }
 
 function productKindOf(product) {
@@ -1024,6 +1121,9 @@ module.exports = {
   ensureSortOrders,
   setCatalogOrder,
   setStyleListed,
+  updateStyleDetails,
+  normalizeColors,
+  normalizeStringList,
   nextSortOrder,
   findShopProduct,
   resolveInventoryVariant,
