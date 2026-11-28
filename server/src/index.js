@@ -598,6 +598,20 @@ app.post("/api/notifications/read-all", requireUser, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete("/api/notifications/:id", requireUser, async (req, res) => {
+  const index = db.notifications.findIndex((entry) => entry.id === req.params.id && entry.userId === req.user.id);
+  if (index < 0) return fail(res, 404, "Notification not found.");
+  db.notifications.splice(index, 1);
+  await store.save();
+  res.json({ ok: true });
+});
+
+app.delete("/api/notifications", requireUser, async (req, res) => {
+  db.notifications = db.notifications.filter((entry) => entry.userId !== req.user.id);
+  await store.save();
+  res.json({ ok: true });
+});
+
 app.post("/api/quiz", async (req, res) => {
   const answers = req.body.answers || {};
   if (!answers.life || !answers.palette) return fail(res, 400, "Answer the style questions to continue.");

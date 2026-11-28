@@ -217,6 +217,7 @@ function availableStock(line) {
 }
 
 function isBlockedLine(line) {
+  if (line?.isNew) return false;
   const stock = availableStock(line);
   return stock < 1 || Number(line.qty) > stock;
 }
@@ -241,11 +242,13 @@ function CartLine({ line, setQty, remove, blocked = false }) {
         <small>{[line.color, line.size, line.sku, line.barcode].filter(Boolean).join(" · ")}</small>
         <em>
           {money(line.price)} each
-          {blocked
-            ? stock < 1
-              ? " · Out of stock"
-              : ` · Only ${stock} in stock (cart has ${line.qty})`
-            : ` · ${stock} in stock`}
+          {line.isNew
+            ? " · New item (adds to inventory on sale)"
+            : blocked
+              ? stock < 1
+                ? " · Out of stock"
+                : ` · Only ${stock} in stock (cart has ${line.qty})`
+              : ` · ${stock} in stock`}
         </em>
       </div>
       <div className="pos-line-actions">
@@ -258,7 +261,7 @@ function CartLine({ line, setQty, remove, blocked = false }) {
             <button
               type="button"
               aria-label={`Increase ${line.name}`}
-              disabled={line.qty >= stock}
+              disabled={!line.isNew && line.qty >= stock}
               onClick={() => setQty(line.itemId, line.qty + 1)}
             >
               +
@@ -279,6 +282,132 @@ function CartLine({ line, setQty, remove, blocked = false }) {
         </button>
       </div>
     </li>
+  );
+}
+
+function NewItemQuickAdd({ onAdd, disabled }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    price: "",
+    qty: "1",
+    size: "",
+    color: "",
+    category: "Shirt",
+    initialStock: "",
+    barcode: "",
+  });
+
+  function submit(event) {
+    event.preventDefault();
+    const name = form.name.trim();
+    const price = Math.round(Number(form.price));
+    const qty = Math.max(1, Math.round(Number(form.qty) || 1));
+    if (name.length < 2 || !Number.isFinite(price) || price <= 0) return;
+    const rawStock = form.initialStock !== "" ? Math.round(Number(form.initialStock)) : qty;
+    const initialStock = Number.isFinite(rawStock) && rawStock >= qty ? rawStock : qty;
+    onAdd({
+      itemId: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      isNew: true,
+      name,
+      price,
+      qty,
+      stock: initialStock,
+      initialStock,
+      size: form.size.trim(),
+      color: form.color.trim(),
+      category: form.category.trim() || "Shirt",
+      barcode: form.barcode.trim(),
+    });
+    setForm({ name: "", price: "", qty: "1", size: "", color: "", category: form.category, initialStock: "", barcode: "" });
+    setOpen(false);
+  }
+
+  return (
+    <div className="pos-new-item">
+      <button type="button" className="btn line pos-new-item-toggle" disabled={disabled} onClick={() => setOpen((v) => !v)}>
+        {open ? "Close new item" : "+ Sell item not in inventory"}
+      </button>
+      {open && (
+        <form className="pos-new-item-form" onSubmit={submit}>
+          <p className="muted">This item will be added to Inventory automatically when you complete the sale.</p>
+          <div className="pos-new-item-grid">
+            <label className="pos-new-span-2">
+              Item name *
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                placeholder="e.g. Cotton Polo"
+                value={form.name}
+                onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))}
+              />
+            </label>
+            <label>
+              Price (৳) *
+              <input
+                required
+                type="number"
+                min="1"
+                placeholder="1200"
+                value={form.price}
+                onChange={(e) => setForm((c) => ({ ...c, price: e.target.value }))}
+              />
+            </label>
+            <label>
+              Qty
+              <input
+                type="number"
+                min="1"
+                max="999"
+                value={form.qty}
+                onChange={(e) => setForm((c) => ({ ...c, qty: e.target.value }))}
+              />
+            </label>
+            <label>
+              Size
+              <input
+                maxLength={20}
+                placeholder="M / L / 32"
+                value={form.size}
+                onChange={(e) => setForm((c) => ({ ...c, size: e.target.value }))}
+              />
+            </label>
+            <label>
+              Colour
+              <input
+                maxLength={40}
+                placeholder="Black / Navy"
+                value={form.color}
+                onChange={(e) => setForm((c) => ({ ...c, color: e.target.value }))}
+              />
+            </label>
+            <label>
+              Category
+              <input
+                maxLength={60}
+                placeholder="Shirt / Pants"
+                value={form.category}
+                onChange={(e) => setForm((c) => ({ ...c, category: e.target.value }))}
+              />
+            </label>
+            <label>
+              Stock on hand
+              <input
+                type="number"
+                min="1"
+                placeholder="Same as qty"
+                value={form.initialStock}
+                onChange={(e) => setForm((c) => ({ ...c, initialStock: e.target.value }))}
+              />
+            </label>
+          </div>
+          <button type="submit" className="btn solid">
+            Add to cart
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -808,10 +937,11 @@ export default function Pos() {
 
   useEffect(() => {
     if (!session || !online) return undefined;
+    const syncedLines = cart.filter((line) => !line.isNew).map(({ itemId, qty }) => ({ itemId, qty }));
     const timer = window.setTimeout(() => {
       api(`/api/pos/sessions/${session.id}`, {
         method: "PATCH",
-        body: { cart: cart.map(({ itemId, qty }) => ({ itemId, qty })) },
+        body: { cart: syncedLines },
       }).catch((requestError) => setError(requestError.message));
     }, 250);
     return () => window.clearTimeout(timer);
@@ -995,8 +1125,16 @@ export default function Pos() {
     setCart((current) => {
       const line = current.find((entry) => entry.itemId === itemId);
       if (!line) return current;
-      const stock = availableStock(line);
       if (qty < 1) return current.filter((entry) => entry.itemId !== itemId);
+      if (line.isNew) {
+        setError("");
+        return current.map((entry) =>
+          entry.itemId === itemId
+            ? { ...entry, qty, initialStock: Math.max(entry.initialStock || qty, qty), stock: Math.max(entry.stock || qty, qty) }
+            : entry
+        );
+      }
+      const stock = availableStock(line);
       if (qty > stock && stock >= 1) {
         setError(`Only ${stock} in stock for ${line.name}.`);
         return current.map((entry) => (entry.itemId === itemId ? { ...entry, qty: stock } : entry));
@@ -1072,7 +1210,21 @@ export default function Pos() {
         method: "POST",
         body: {
           sessionId: session?.id,
-          items: saleLines.map(({ itemId, qty }) => ({ itemId, qty })),
+          items: saleLines.map((line) =>
+            line.isNew
+              ? {
+                  isNew: true,
+                  name: line.name,
+                  price: line.price,
+                  qty: line.qty,
+                  initialStock: line.initialStock,
+                  size: line.size,
+                  color: line.color,
+                  category: line.category,
+                  barcode: line.barcode,
+                }
+              : { itemId: line.itemId, qty: line.qty }
+          ),
           paymentMethod,
           clientId,
           discount: discountNumber,
@@ -1090,13 +1242,16 @@ export default function Pos() {
       setTab("scan");
       setLastSale(result.sale);
       const giftNote = result.sale.giftEligible ? " · hand over special gift" : "";
+      const addedNote = result.sale.createdInventoryCount
+        ? ` · ${result.sale.createdInventoryCount} new item${result.sale.createdInventoryCount === 1 ? "" : "s"} added to inventory`
+        : "";
       const offerNote =
         result.sale.offerKind === "inaugural"
           ? ` · inauguration #${result.sale.offerSlot} (${result.sale.offerPercent}%)`
           : result.sale.offerKind === "lifetime"
             ? ` · lifetime ${result.sale.lifetimePercent}%`
             : "";
-      setNotice(`Sale complete · ${result.sale.receiptNo}${offerNote}${giftNote}`);
+      setNotice(`Sale complete · ${result.sale.receiptNo}${addedNote}${offerNote}${giftNote}`);
     } catch (requestError) {
       if (isNetworkError(requestError)) {
         // Connection dropped mid-request; the same clientId lets the server dedupe if it did go through.
@@ -1127,6 +1282,14 @@ export default function Pos() {
         </span>
       </div>
       {mode === "dual" && <ProductSearch onPick={addItem} busy={busy} />}
+      <NewItemQuickAdd
+        disabled={busy}
+        onAdd={(newLine) => {
+          setCart((current) => [...current, newLine]);
+          setError("");
+          setNotice(`${newLine.name} added to cart (will be added to inventory on sale).`);
+        }}
+      />
       <Cart cart={cart} setQty={setQty} remove={(itemId) => setCart((current) => current.filter((line) => line.itemId !== itemId))} />
     </section>
   );

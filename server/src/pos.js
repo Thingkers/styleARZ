@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { ensureCollections, findByBarcode, findById, httpError } = require("./inventory");
+const { createItem, ensureCollections, findByBarcode, findById, httpError } = require("./inventory");
 const { commitOfferOnSale, resolveSaleDiscount } = require("./offers");
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -263,7 +263,33 @@ function stockProblems(db, lines) {
   return problems;
 }
 
+function validateNewSaleRow(row) {
+  const name = String(row.name || "").trim().slice(0, 120);
+  if (name.length < 2) throw httpError(400, "Enter a name for the new item.");
+  const price = Number(row.price);
+  if (!Number.isFinite(price) || price <= 0) throw httpError(400, `Enter a valid price for ${name}.`);
+  const qty = Number(row.qty === undefined ? 1 : row.qty);
+  if (!Number.isInteger(qty) || qty < 1 || qty > 999) {
+    throw httpError(400, "Quantity must be a whole number from 1 to 999.");
+  }
+  const rawStock = row.initialStock !== undefined && row.initialStock !== "" ? Number(row.initialStock) : qty;
+  const initialStock = Number.isFinite(rawStock) && rawStock >= qty ? Math.min(9999, Math.round(rawStock)) : qty;
+  return {
+    name,
+    price: Math.round(price),
+    qty,
+    initialStock,
+    size: String(row.size || "").trim().slice(0, 20),
+    color: String(row.color || "").trim().slice(0, 40),
+    category: String(row.category || "Shirt").trim().slice(0, 60) || "Shirt",
+    audience: String(row.audience || "Unisex").trim().slice(0, 20) || "Unisex",
+    barcode: String(row.barcode || "").trim().slice(0, 40),
+    listed: row.listed === true,
+  };
+}
+
 // Sells from a session cart (input.sessionId) or from input.items. Decrements stock and closes the session.
+// Items flagged { isNew: true, name, price, qty, ... } are created in inventory right as the sale completes.
 function finalizeSale(db, input = {}, user) {
   ensureCollections(db);
   const clientId = input.clientId ? String(input.clientId).slice(0, 64) : null;
@@ -276,21 +302,54 @@ function finalizeSale(db, input = {}, user) {
   }
 
   let session = null;
-  let lines;
-  if (input.sessionId) {
+  let existingLines = [];
+  const pendingNewRows = [];
+  if (Array.isArray(input.items) && input.items.length) {
+    const existingInputs = [];
+    input.items.forEach((row) => {
+      if (row && row.isNew) pendingNewRows.push(validateNewSaleRow(row));
+      else existingInputs.push(row);
+    });
+    if (input.sessionId) session = requireOpenSession(db, input.sessionId);
+    if (existingInputs.length) existingLines = normalizeCart(db, existingInputs);
+  } else if (input.sessionId) {
     session = requireOpenSession(db, input.sessionId);
-    lines = Array.isArray(input.items) && input.items.length ? normalizeCart(db, input.items) : session.cart.map((line) => {
+    existingLines = session.cart.map((line) => {
       const item = findById(db, line.itemId);
       if (!item) throw httpError(409, `${line.name} is no longer in inventory.`);
       return lineFromItem(item, line.qty);
     });
   } else {
-    lines = normalizeCart(db, input.items);
+    existingLines = normalizeCart(db, input.items);
   }
-  if (!lines.length) throw httpError(400, "Add at least one item to the sale.");
+  if (!existingLines.length && !pendingNewRows.length) {
+    throw httpError(400, "Add at least one item to the sale.");
+  }
 
-  const problems = stockProblems(db, lines);
+  // Validate stock on existing inventory items BEFORE creating any new inventory items.
+  const problems = stockProblems(db, existingLines);
   if (problems.length) throw httpError(409, "Not enough stock for this sale.", { problems });
+
+  // Create new items in inventory now that the sale is guaranteed to succeed.
+  const createdItems = [];
+  const newLines = pendingNewRows.map((entry) => {
+    const item = createItem(db, {
+      name: entry.name,
+      price: entry.price,
+      stock: entry.initialStock,
+      size: entry.size,
+      color: entry.color,
+      category: entry.category,
+      audience: entry.audience,
+      barcode: entry.barcode || undefined,
+      listed: entry.listed,
+      notes: "Added via POS sale.",
+    });
+    createdItems.push(item);
+    return lineFromItem(item, entry.qty);
+  });
+
+  const lines = [...existingLines, ...newLines];
 
   const customerPhone = normalizeCustomerPhone(input.customerPhone);
   const customerName = String(input.customerName || "").trim().slice(0, 80);
@@ -310,6 +369,7 @@ function finalizeSale(db, input = {}, user) {
     clientId,
     sessionId: session ? session.id : null,
     items: lines,
+    createdInventoryCount: createdItems.length,
     ...totals,
     paymentMethod: paymentMethod(input.paymentMethod),
     note: String(input.note || "").trim().slice(0, 300),
@@ -325,7 +385,7 @@ function finalizeSale(db, input = {}, user) {
   commitOfferOnSale(db, sale);
   db.posSales.unshift(sale);
   if (session) closeSession(db, session.id, "sold");
-  return { sale, duplicate: false };
+  return { sale, duplicate: false, createdItems };
 }
 
 function normalizeCustomerPhone(raw) {

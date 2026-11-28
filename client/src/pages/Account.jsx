@@ -294,14 +294,42 @@ export function Notifications() {
     load();
   }
 
+  async function removeOne(id) {
+    setError("");
+    try {
+      await api(`/api/notifications/${id}`, { method: "DELETE" });
+      setItems((current) => current.filter((item) => item.id !== id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function clearAll() {
+    if (!window.confirm("Delete all notifications?")) return;
+    setError("");
+    try {
+      await api("/api/notifications", { method: "DELETE" });
+      setItems([]);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   return (
     <div className="page wrap narrow">
       <PageHeader kicker="Alerts" title="Notification centre" lede="Order updates, quiz results, and atelier notes.">
-        {items.some((item) => !item.read) && (
-          <button type="button" className="btn line" onClick={markAll}>
-            Mark all read
-          </button>
-        )}
+        <div className="notify-head-actions">
+          {items.some((item) => !item.read) && (
+            <button type="button" className="btn line" onClick={markAll}>
+              Mark all read
+            </button>
+          )}
+          {items.length > 0 && (
+            <button type="button" className="btn line" onClick={clearAll}>
+              Clear all
+            </button>
+          )}
+        </div>
       </PageHeader>
       {error && <p className="error">{error}</p>}
       {items.length === 0 ? (
@@ -315,11 +343,16 @@ export function Notifications() {
                 <p>{item.body}</p>
                 <p className="muted">{prettyDate(item.createdAt)}</p>
               </div>
-              {!item.read && (
-                <button type="button" className="text-link" onClick={() => markRead(item.id)}>
-                  Mark read
+              <div className="notify-item-actions">
+                {!item.read && (
+                  <button type="button" className="text-link" onClick={() => markRead(item.id)}>
+                    Mark read
+                  </button>
+                )}
+                <button type="button" className="text-link notify-delete" onClick={() => removeOne(item.id)}>
+                  Delete
                 </button>
-              )}
+              </div>
             </li>
           ))}
         </ul>
