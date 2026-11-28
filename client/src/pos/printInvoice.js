@@ -1,10 +1,17 @@
 /** Isolated invoice print — avoids blank A4 pages from the admin layout. */
 
+/** True when the shop setting asks for the receipt to be turned 90° (Orientation: Landscape). */
+function isTurned(preset) {
+  return preset.kind === "thermal" && preset.orientation === "landscape";
+}
+
 function pageRule(preset, heightMm) {
   // Rolls get zero page margin (padding lives inside the receipt) so Chrome has no room for headers/footers.
   const margin = preset.kind === "thermal" ? "0" : preset.id === "letter" ? "0.4in" : preset.id === "a5" ? "8mm" : "10mm";
   if (preset.kind === "thermal") {
     const h = Math.max(25, Math.min(600, Math.ceil(heightMm || 120)));
+    // Turned receipts are sent as a landscape page: the long side runs along the roll.
+    if (isTurned(preset)) return `@page { size: ${h}mm ${preset.w}mm; margin: ${margin}; }`;
     return `@page { size: ${preset.w}mm ${h}mm; margin: ${margin}; }`;
   }
   if (preset.id === "letter") return `@page { size: letter; margin: ${margin}; }`;
@@ -19,9 +26,10 @@ function printWidthMm(preset) {
   return 190;
 }
 
-function invoicePrintCss(preset, heightMm, topMm) {
+function invoicePrintCss(preset, heightMm, topMm, turned = false) {
   const width = printWidthMm(preset);
   const thermal = preset.kind === "thermal";
+  const pageH = Math.max(25, Math.min(600, Math.ceil(heightMm || 120)));
   const narrow = thermal && preset.w < 50;
   const top = thermal ? Math.min(8, Math.max(2, Number(topMm) || 3)) : 0;
   return `
@@ -31,11 +39,18 @@ function invoicePrintCss(preset, heightMm, topMm) {
       padding: 0 !important;
       background: #fff !important;
       color: #111 !important;
-      width: ${width}mm !important;
-      max-width: ${width}mm !important;
+      width: ${turned ? pageH : width}mm !important;
+      max-width: ${turned ? pageH : width}mm !important;
+      ${turned ? `height: ${width}mm !important;` : ""}
       ${thermal ? "overflow: hidden !important;" : ""}
     }
     * { box-sizing: border-box; }
+    ${
+      turned
+        ? `.sa-turn-box { position: absolute; left: 0; top: 0; width: ${pageH}mm; height: ${width}mm; overflow: hidden; }
+    .sa-turn { position: absolute; left: 0; top: 0; width: ${width}mm; transform-origin: 0 0; transform: translateX(${pageH}mm) rotate(90deg); }`
+        : ""
+    }
     .pos-invoice {
       width: ${width}mm !important;
       max-width: ${width}mm !important;
@@ -47,7 +62,7 @@ function invoicePrintCss(preset, heightMm, topMm) {
       background: #fff !important;
       color: #111 !important;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: ${narrow ? "8px" : thermal ? "10px" : "12px"} !important;
+      font-size: ${narrow ? "9px" : thermal ? "10.5px" : "12px"} !important;
       line-height: 1.35;
     }
     .pos-invoice-head {
@@ -61,7 +76,7 @@ function invoicePrintCss(preset, heightMm, topMm) {
     }
     .pos-invoice-brand {
       display: block;
-      font-size: ${thermal ? "14px" : "18px"};
+      font-size: ${thermal ? "16px" : "18px"};
       letter-spacing: 0.04em;
       color: #ff6600;
       font-weight: 700;
@@ -75,6 +90,7 @@ function invoicePrintCss(preset, heightMm, topMm) {
       font-size: inherit;
     }
     .pos-invoice-meta span { color: #777; min-width: 3.5rem; }
+    .pos-invoice-meta b, .pos-invoice-meta strong { white-space: nowrap; }
     .pos-invoice-table { width: 100%; border-collapse: collapse; }
     .pos-invoice-table th, .pos-invoice-table td {
       padding: ${thermal ? "0.2rem 0.1rem" : "0.35rem 0.2rem"};
@@ -173,9 +189,22 @@ export function printInvoiceElement(sourceEl, preset, title = "Invoice", topMm =
   };
 
   const run = () => {
-    const heightMm = Math.ceil(pxToMm(doc.body.scrollHeight) + (preset.kind === "thermal" ? 8 : 12));
+    const measured = Math.ceil(pxToMm(doc.body.scrollHeight) + (preset.kind === "thermal" ? 8 : 12));
+    // A short receipt would otherwise be nearly square (or wider than tall) and the Windows driver
+    // turns it sideways. Keep the page clearly taller than the roll is wide.
+    const heightMm = preset.kind === "thermal" ? Math.max(measured, Math.ceil(preset.w * 1.3)) : measured;
+    const turned = isTurned(preset);
+    if (turned) {
+      const box = doc.createElement("div");
+      box.className = "sa-turn-box";
+      const wrap = doc.createElement("div");
+      wrap.className = "sa-turn";
+      box.appendChild(wrap);
+      doc.body.appendChild(box);
+      wrap.appendChild(clone);
+    }
     const style = doc.querySelector("style");
-    if (style) style.textContent = invoicePrintCss(preset, heightMm, topMm);
+    if (style) style.textContent = invoicePrintCss(preset, heightMm, topMm, turned);
     // Allow layout to settle with final @page height
     window.setTimeout(finish, 50);
   };
