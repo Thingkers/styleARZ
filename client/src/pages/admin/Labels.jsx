@@ -85,7 +85,7 @@ export default function Labels() {
     audience: "Unisex",
     color: "",
     stock: "1",
-    listed: false,
+    listed: true,
   });
 
   const shopPaper = paperFromJob(shopJob);
@@ -258,7 +258,7 @@ export default function Labels() {
       audience: "Unisex",
       color: "",
       stock: "1",
-      listed: false,
+      listed: true,
     });
     setError("");
   }
