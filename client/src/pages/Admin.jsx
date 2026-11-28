@@ -16,6 +16,7 @@ import LabelCapture from "./admin/LabelCapture";
 import Labels from "./admin/Labels";
 import PosSales from "./admin/PosSales";
 import Settings from "./admin/Settings";
+import PrinterRolls from "./admin/PrinterRolls";
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
 import Messages from "./admin/Messages";
@@ -53,11 +54,15 @@ const ADMIN_SECTIONS = [
     id: "inventory",
     label: "Inventory",
     match: (path) =>
-      path.startsWith("/admin/inventory") || path.startsWith("/admin/labels") || path.startsWith("/admin/barcodes"),
+      path.startsWith("/admin/inventory") ||
+      path.startsWith("/admin/labels") ||
+      path.startsWith("/admin/barcodes") ||
+      path.startsWith("/admin/printer"),
     links: [
       { to: "/admin/inventory", label: "Inventory", hint: "Stock & variants" },
       { to: "/admin/labels", label: "Quick Labels", hint: "Shelf tags" },
       { to: "/admin/barcodes", label: "Barcodes", hint: "Print codes" },
+      { to: "/admin/printer", label: "Printer rolls", hint: "Label & invoice size" },
     ],
   },
   {
@@ -81,7 +86,7 @@ const ADMIN_SECTIONS = [
       path.startsWith("/admin/usb-scanner") ||
       path.startsWith("/admin/users"),
     links: [
-      { to: "/admin/settings", label: "Settings", hint: "SMS and printer" },
+      { to: "/admin/settings", label: "Settings", hint: "SMS" },
       { to: "/admin/messages", label: "Messages", hint: "Bulk SMS" },
       { to: "/admin/offers", label: "Offers", hint: "Grand opening" },
       { to: "/admin/categories", label: "Categories", hint: "Catalog groups" },
@@ -222,6 +227,7 @@ function AdminShell() {
             <Route path="labels" element={<Labels />} />
             <Route path="labels/capture" element={<LabelCapture />} />
             <Route path="barcodes" element={<Barcodes />} />
+            <Route path="printer" element={<PrinterRolls />} />
             <Route path="pos-sales" element={<PosSales />} />
             <Route path="products" element={<Products />} />
             <Route path="orders" element={<Orders />} />
@@ -375,6 +381,10 @@ function Overview() {
         <Link to="/admin/inventory" className="admin-quick-card">
           <strong>Inventory</strong>
           <span>Stock, variants, costs</span>
+        </Link>
+        <Link to="/admin/printer" className="admin-quick-card">
+          <strong>Printer rolls</strong>
+          <span>Label & invoice size</span>
         </Link>
         <Link to="/admin/pos-sales" className="admin-quick-card">
           <strong>POS sales</strong>
