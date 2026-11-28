@@ -61,6 +61,8 @@ function InteractiveCard({ product, onQuickView }) {
             alt={product.name}
             fallback={FALLBACK_IMG}
             fit="contain"
+            zoomOnHover
+            zoomScale={1.55}
             loading="lazy"
           />
           <span className="home-casual-circle-hint">Quick view</span>
@@ -167,6 +169,8 @@ function QuickViewModal({ product, onClose }) {
               alt={product.name}
               fallback={FALLBACK_IMG}
               fit="contain"
+              zoomOnHover
+              zoomScale={2.15}
             />
           </div>
           {gallery.length > 1 && (

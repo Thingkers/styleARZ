@@ -13,6 +13,8 @@ export default function ProductCard({ product }) {
           src={product.image || "/images/studio-table.jpg"}
           alt={product.name}
           fit="cover"
+          zoomOnHover
+          zoomScale={1.5}
           loading="lazy"
         />
         <span>{product.audience} · {product.category}</span>

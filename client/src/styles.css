@@ -1328,7 +1328,7 @@ p {
   transform: scale(1.04);
 }
 
-.product-media span:not(.studio-img-wrap) {
+.product-media > span:not(.studio-img-wrap) {
   position: absolute;
   left: 0.7rem;
   bottom: 0.7rem;
@@ -10905,6 +10905,42 @@ label.inv-photo-frame:hover {
 
 .studio-img-wrap.is-studio-tinted .studio-img-fg {
   mix-blend-mode: multiply;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studio-img-wrap.is-zoomable {
+    cursor: zoom-in;
+  }
+
+  .studio-img-wrap.is-zoomable .studio-img-fg {
+    transform-origin: var(--zoom-x, 50%) var(--zoom-y, 50%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  .studio-img-wrap.is-zoomable.is-zooming .studio-img-fg {
+    transform: scale(var(--zoom-scale, 1.65));
+    transition: transform 0.08s ease-out;
+  }
+
+  .studio-img-spotlight {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    background: radial-gradient(
+      circle 140px at var(--zoom-x, 50%) var(--zoom-y, 50%),
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 48%,
+      rgba(12, 12, 12, 0.16) 100%
+    );
+  }
+
+  .studio-img-wrap.is-zoomable.is-zooming .studio-img-spotlight {
+    opacity: 1;
+  }
 }
 
 .qv-full-frame .studio-img-wrap {

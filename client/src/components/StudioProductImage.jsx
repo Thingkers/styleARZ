@@ -4,10 +4,11 @@ import { analyzeLoadedImage } from "../lib/studioBackdrop";
 const DEFAULT_FALLBACK = "/images/studio-table.jpg";
 
 /**
- * Product image renderer that automatically detects white-background product photos
- * and fills the white background with a soft, blurred studio backdrop harmonized to
- * the clothing's own colour palette. Photos with non-white / already-styled backgrounds
- * render untouched.
+ * Product image renderer that:
+ * 1. Automatically detects white-background product photos and fills the white background
+ *    with a soft, blurred studio backdrop harmonized to the clothing's own colour palette.
+ * 2. Optionally supports silky 60fps cursor-tracking zoom + spotlight highlight on hover
+ *    (desktop/pointer devices only; touch devices stay unaffected).
  */
 export default function StudioProductImage({
   src,
@@ -16,16 +17,21 @@ export default function StudioProductImage({
   className = "",
   imgClassName = "",
   fit = "contain",
+  zoomOnHover = false,
+  zoomScale = 1.65,
   loading,
   decoding = "async",
 }) {
+  const wrapRef = useRef(null);
   const imgRef = useRef(null);
   const [resolvedSrc, setResolvedSrc] = useState(src || fallback);
   const [studio, setStudio] = useState(null);
+  const [zooming, setZooming] = useState(false);
 
   useEffect(() => {
     setResolvedSrc(src || fallback);
     setStudio(null);
+    setZooming(false);
   }, [src, fallback]);
 
   useEffect(() => {
@@ -45,21 +51,47 @@ export default function StudioProductImage({
     setResolvedSrc(fallback);
   }
 
+  function handlePointerMove(event) {
+    if (!zoomOnHover || event.pointerType === "touch") return;
+    const node = wrapRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+    node.style.setProperty("--zoom-x", `${x.toFixed(2)}%`);
+    node.style.setProperty("--zoom-y", `${y.toFixed(2)}%`);
+    if (!zooming) setZooming(true);
+  }
+
+  function handlePointerLeave() {
+    if (!zoomOnHover) return;
+    setZooming(false);
+  }
+
   const isTinted = Boolean(studio?.whiteBg && studio?.palette);
-  const backdropStyle = isTinted
-    ? {
-        "--studio-center": studio.palette.center,
-        "--studio-mid": studio.palette.mid,
-        "--studio-edge": studio.palette.edge,
-        "--studio-glow-a": studio.palette.glowA,
-        "--studio-glow-b": studio.palette.glowB,
-      }
-    : undefined;
+  const wrapStyle = {
+    ...(isTinted
+      ? {
+          "--studio-center": studio.palette.center,
+          "--studio-mid": studio.palette.mid,
+          "--studio-edge": studio.palette.edge,
+          "--studio-glow-a": studio.palette.glowA,
+          "--studio-glow-b": studio.palette.glowB,
+        }
+      : {}),
+    ...(zoomOnHover ? { "--zoom-scale": String(zoomScale) } : {}),
+  };
 
   return (
     <span
-      className={`studio-img-wrap${isTinted ? " is-studio-tinted" : ""}${className ? ` ${className}` : ""}`}
-      style={backdropStyle}
+      ref={wrapRef}
+      className={`studio-img-wrap${isTinted ? " is-studio-tinted" : ""}${zoomOnHover ? " is-zoomable" : ""}${
+        zooming ? " is-zooming" : ""
+      }${className ? ` ${className}` : ""}`}
+      style={Object.keys(wrapStyle).length ? wrapStyle : undefined}
+      onPointerMove={zoomOnHover ? handlePointerMove : undefined}
+      onPointerLeave={zoomOnHover ? handlePointerLeave : undefined}
     >
       {isTinted && (
         <img
@@ -80,6 +112,7 @@ export default function StudioProductImage({
         onLoad={handleLoad}
         onError={handleError}
       />
+      {zoomOnHover && <span className="studio-img-spotlight" aria-hidden="true" />}
     </span>
   );
 }
