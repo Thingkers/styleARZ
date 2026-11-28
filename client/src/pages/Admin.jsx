@@ -206,7 +206,7 @@ function AdminShell() {
     <div className="page wrap admin-dashboard">
       <header className="admin-dash-head">
         <div>
-          <p className="kicker">Atelier</p>
+          <p className="kicker">styleARZ</p>
           <h1>Dashboard</h1>
           <p className="admin-dash-lede">
             {owner
@@ -294,7 +294,7 @@ function AdminShell() {
 }
 
 export default function Admin() {
-  useDocumentTitle("Atelier");
+  useDocumentTitle("styleARZ");
   return <AdminShell />;
 }
 

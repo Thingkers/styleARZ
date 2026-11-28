@@ -133,7 +133,7 @@ export default function Layout({ children }) {
                     {link.label}
                   </NavLink>
                 ))}
-                {(user?.role === "admin" || user?.role === "superadmin") && <NavLink to="/admin">Atelier</NavLink>}
+                {(user?.role === "admin" || user?.role === "superadmin") && <NavLink to="/admin">styleARZ</NavLink>}
                 <form
                   className={`nav-search ${searchOpen ? "is-open" : ""}`}
                   onSubmit={onSearch}
