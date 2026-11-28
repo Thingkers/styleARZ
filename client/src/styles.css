@@ -9499,3 +9499,41 @@ label.inv-photo-frame:hover {
   border-radius: 12px;
   text-align: center;
 }
+
+/* Category picker with inline "Add new category" */
+.cat-field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.cat-field label {
+  display: grid;
+  gap: 6px;
+}
+.cat-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  border: 1px dashed var(--line, #d9d2c7);
+  border-radius: 12px;
+  background: rgba(255, 102, 0, 0.04);
+}
+.cat-add input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.cat-add .btn {
+  padding: 8px 14px;
+}
+.cat-add-error,
+.cat-add-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.8rem;
+}
+.cat-manage {
+  font-size: 0.8rem;
+  justify-self: start;
+}

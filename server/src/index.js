@@ -1146,7 +1146,7 @@ app.get("/api/inventory/categories", requireAdmin, async (req, res) => {
   });
 });
 
-app.post("/api/inventory/categories", requireSuperAdmin, handle(async (req, res) => {
+app.post("/api/inventory/categories", requireAdmin, handle(async (req, res) => {
   const category = inventory.addCategory(db, req.body && req.body.name, req.body && req.body.audiences);
   await store.save();
   res.status(201).json({

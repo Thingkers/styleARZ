@@ -3,13 +3,17 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money, prettyDateTime } from "../../format";
 import { Empty, Loading, Modal } from "../../components/ui";
-import { CATEGORIES, QUICK_SIZES, allowedAudiencesForCategory, barcodeSrc, categoryName } from "./inventoryUtils";
+import { CATEGORIES, allowedAudiencesForCategory, barcodeSrc, categoryName, sizesForCategory } from "./inventoryUtils";
+import CategoryField from "./CategoryField";
 import { labelOrientation, printAlignmentTest, printQuickLabels, resolveLabelPreset } from "./printLabels";
 import { loadPrinterSettings, paperFromJob } from "./printerSettings";
 import LabelPaperPicker from "./LabelPaperPicker";
 import PrinterSetupHelp from "./PrinterSetupHelp";
 
-const SIZE_CHIPS = [...QUICK_SIZES.filter((size) => size !== "One"), "Custom"];
+/** Size chips for a category: waist sizes for pants/jeans, letter sizes otherwise. */
+function sizeChipsFor(category) {
+  return [...sizesForCategory(category).filter((size) => size !== "One"), "Custom"];
+}
 
 function todayIso() {
   const now = new Date();
@@ -41,13 +45,17 @@ function LabelFace({ label, shape, turned }) {
 }
 
 function emptyEdit(item) {
+  const size = item?.size || "";
+  const chips = sizeChipsFor(item?.category || "");
+  const custom = Boolean(size) && !chips.includes(size);
   return {
     name: item?.name || "",
     price: item ? String(item.price) : "",
-    size: item?.size || "",
+    category: item?.category || "",
+    size,
     note: item?.note || "",
-    customSize: "",
-    sizeMode: item?.size && !QUICK_SIZES.includes(item.size) && item.size !== "Free" ? "Custom" : item?.size || "",
+    customSize: custom ? size : "",
+    sizeMode: custom ? "Custom" : size,
   };
 }
 
@@ -59,6 +67,13 @@ export default function Labels() {
   const [rangeAnchor, setRangeAnchor] = useState(null);
   const [labels, setLabels] = useState({});
   const [categoryList, setCategoryList] = useState(CATEGORIES);
+
+  async function addCategory(name) {
+    const data = await api("/api/inventory/categories", { method: "POST", body: { name } });
+    const names = (data.categories || []).map(categoryName).filter(Boolean);
+    if (names.length) setCategoryList(names);
+    return categoryName(data.category) || name;
+  }
   const [presetId, setPresetId] = useState(() => localStorage.getItem("sa-ql-preset-v2") || "t-38x25");
   const [orientation, setOrientation] = useState(() => localStorage.getItem("sa-ql-orient") || "landscape");
   const [topGap, setTopGap] = useState(() => localStorage.getItem("sa-ql-gap") || "2.5");
@@ -265,7 +280,7 @@ export default function Labels() {
     setConvertItem(item);
     setConvertForm({
       name: item.name || "",
-      category: "Shirt",
+      category: item.category || "Shirt",
       audience: "Unisex",
       color: "",
       stock: "1",
@@ -299,6 +314,7 @@ export default function Labels() {
         body: {
           name: editForm.name.trim(),
           price: amount,
+          category: editForm.category,
           size,
           note: editForm.note.trim(),
         },
@@ -589,8 +605,25 @@ export default function Labels() {
                 onChange={(event) => setEditForm({ ...editForm, price: event.target.value })}
               />
             </label>
+            <CategoryField
+              label="Category"
+              value={editForm.category}
+              categories={categoryList}
+              onAdd={addCategory}
+              emptyLabel="No category yet"
+              onChange={(category) =>
+                setEditForm((current) => {
+                  const chips = sizeChipsFor(category);
+                  const sizeValue = current.sizeMode === "Custom" ? current.customSize.trim() : current.sizeMode || current.size;
+                  const keep = !sizeValue || chips.includes(sizeValue) || current.sizeMode === "Custom";
+                  return keep
+                    ? { ...current, category }
+                    : { ...current, category, size: "", sizeMode: "", customSize: "" };
+                })
+              }
+            />
             <div className="ql-sizes light" role="group" aria-label="Size">
-              {SIZE_CHIPS.map((chip) => (
+              {sizeChipsFor(editForm.category).map((chip) => (
                 <button
                   key={chip}
                   type="button"
@@ -657,19 +690,14 @@ export default function Labels() {
                 placeholder="Required for inventory"
               />
             </label>
-            <label>
-              Category
-              <select
-                value={convertForm.category}
-                onChange={(event) => setConvertForm({ ...convertForm, category: event.target.value })}
-              >
-                {categoryList.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <CategoryField
+              label="Category"
+              value={convertForm.category}
+              categories={categoryList}
+              onAdd={addCategory}
+              required
+              onChange={(category) => setConvertForm((current) => ({ ...current, category }))}
+            />
             <label>
               Audience
               <select

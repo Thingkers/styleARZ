@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
 import { money, prettyDate } from "../../format";
 import { Empty, Loading } from "../../components/ui";
 import ItemPhoto from "./ItemPhoto";
+import CategoryField from "./CategoryField";
 import {
   AUDIENCES,
   CATEGORIES,
@@ -180,6 +181,13 @@ function useSuggestions() {
       .catch(() => {});
   }, []);
 
+  const addCategory = useCallback(async (name) => {
+    const data = await api("/api/inventory/categories", { method: "POST", body: { name } });
+    setCategories(data.categories?.length ? data.categories : CATEGORIES);
+    if (data.rules) setRules(data.rules);
+    return categoryName(data.category) || name;
+  }, []);
+
   return useMemo(() => {
     const collect = (field, defaults) => {
       const seen = new Map();
@@ -196,8 +204,9 @@ function useSuggestions() {
       sizes: collect("size", QUICK_SIZES),
       audiences: AUDIENCES,
       rules,
+      addCategory,
     };
-  }, [items, categories, rules]);
+  }, [items, categories, rules, addCategory]);
 }
 
 export function InventoryList() {
@@ -694,33 +703,24 @@ function ItemFields({ form, onChange, suggestions, multiSize = false, colourHint
           })}
         </select>
       </label>
-      <label>
-        Category
-        <select
-          value={form.category}
-          onChange={(event) => {
-            const nextCategory = event.target.value;
-            const allowed = allowedAudiencesForCategory(nextCategory, rules);
-            const offered = sizesForCategory(nextCategory);
-            const kept = selectedSizes(form).filter((size) => offered.includes(size));
-            onChange({
-              ...form,
-              category: nextCategory,
-              audience: allowed.includes(form.audience) ? form.audience : allowed[0] || form.audience,
-              sizes: kept,
-              size: kept.includes(form.size) ? form.size : kept[0] || "",
-            });
-          }}
-          required
-        >
-          <option value="">Select category</option>
-          {categoryOptions.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CategoryField
+        value={form.category}
+        categories={categoryOptions}
+        required
+        onAdd={suggestions.addCategory}
+        onChange={(nextCategory) => {
+          const allowed = allowedAudiencesForCategory(nextCategory, rules);
+          const offered = sizesForCategory(nextCategory);
+          const kept = selectedSizes(form).filter((size) => offered.includes(size));
+          onChange({
+            ...form,
+            category: nextCategory,
+            audience: allowed.includes(form.audience) ? form.audience : allowed[0] || form.audience,
+            sizes: kept,
+            size: kept.includes(form.size) ? form.size : kept[0] || "",
+          });
+        }}
+      />
       <label>
         Colour
         <input value={form.color} onChange={set("color")} maxLength={40} list="inv-colors" autoComplete="off" />

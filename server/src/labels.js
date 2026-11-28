@@ -110,6 +110,7 @@ function createDraft(db, uploadsDir, input = {}) {
   const size = text(input.size, 20);
   const note = text(input.note, 120);
   const name = text(input.name, 120);
+  const category = text(input.category, 60);
 
   // The photo is optional: staff can skip it and add one later.
   const id = newId();
@@ -124,6 +125,7 @@ function createDraft(db, uploadsDir, input = {}) {
     price,
     size,
     note,
+    category,
     status: "draft",
     inventoryItemId: null,
     createdAt: now,
@@ -142,6 +144,7 @@ function updateDraft(db, uploadsDir, id, patch = {}) {
   if (patch.name !== undefined) draft.name = text(patch.name, 120);
   if (patch.price !== undefined && patch.price !== "") draft.price = money(patch.price, "price");
   if (patch.size !== undefined) draft.size = text(patch.size, 20);
+  if (patch.category !== undefined) draft.category = text(patch.category, 60);
   if (patch.note !== undefined) draft.note = text(patch.note, 120);
   if (patch.image) {
     const previous = draft.image;
@@ -176,7 +179,7 @@ function listDrafts(db, options = {}) {
   }
   if (q) {
     items = items.filter((draft) =>
-      [draft.name, draft.barcode, draft.size, draft.note, String(draft.price)]
+      [draft.name, draft.barcode, draft.size, draft.note, draft.category || "", String(draft.price)]
         .join(" ")
         .toLowerCase()
         .includes(q)
@@ -203,6 +206,7 @@ function barcodesBatch(db, ids) {
       price: draft.price,
       size: draft.size,
       note: draft.note,
+      category: draft.category || "",
       status: draft.status,
       image: draft.image,
       createdAt: draft.createdAt,
@@ -228,7 +232,7 @@ function convertDrafts(db, uploadsDir, payload = {}) {
 
   const name = text(payload.name, 120) || text(draft.name, 120);
   if (name.length < 2) throw httpError(400, "Enter a product name for this piece.");
-  const category = text(payload.category, 60);
+  const category = text(payload.category, 60) || text(draft.category, 60);
   if (!category) throw httpError(400, "Choose a category.");
   const audienceRaw = text(payload.audience, 20);
   const audience = inventory.AUDIENCES.includes(audienceRaw) ? audienceRaw : "";
