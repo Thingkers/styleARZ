@@ -103,7 +103,7 @@ export default function PrinterSettingsForm({ onSaved }) {
       />
       <JobFields
         title="Invoice roll"
-        text="Use the receipt roll width. Continuous paper has no gaps, so a long invoice stays one piece. Height is the stock height to create in Windows (200 mm is a safe receipt stock); the printed page grows with the invoice. If receipts come out sideways, set Orientation to Landscape: the site then turns the receipt 90 degrees."
+        text="Use the receipt roll width. Continuous paper has no gaps, so a long invoice stays one piece. Height is the stock height to create in Windows (200 mm is a safe receipt stock); the printed page grows with the invoice. Keep Orientation on Portrait for a normal vertical receipt. Landscape makes the site turn the receipt sideways, and the print preview then shows it sideways too. If only the paper comes out sideways, fix that in the Windows stock Orientation instead."
         job={printer.invoice}
         onChange={(invoice) => setPrinter((current) => ({ ...current, invoice }))}
       />
