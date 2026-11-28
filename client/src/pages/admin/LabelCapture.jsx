@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money } from "../../format";
 import { QUICK_SIZES } from "./inventoryUtils";
+import { enhancePhotoSafe } from "./enhancePhoto";
 
 const MAX_EDGE = 1600;
 const MAX_BYTES = 1.9 * 1024 * 1024;
@@ -126,12 +127,15 @@ export default function LabelCapture() {
     return () => window.clearTimeout(timer);
   }, [saved]);
 
-  function capture() {
+  async function capture() {
     const video = videoRef.current;
     if (!video?.videoWidth) return;
     try {
       setError("");
-      setPhoto(toJpeg(video, video.videoWidth, video.videoHeight));
+      const raw = toJpeg(video, video.videoWidth, video.videoHeight);
+      setPhoto(raw);
+      const polished = await enhancePhotoSafe(raw);
+      setPhoto((current) => (current === raw ? polished : current));
     } catch (err) {
       setError(err.message);
     }

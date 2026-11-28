@@ -6,6 +6,7 @@ import { defaultSize } from "../commerce";
 import { useDocumentTitle } from "../hooks";
 import { useShop } from "../context/ShopContext";
 import ProductCard from "../components/ProductCard";
+import StudioProductImage from "../components/StudioProductImage";
 import { Loading, Modal } from "../components/ui";
 
 export default function Product() {
@@ -97,7 +98,7 @@ export default function Product() {
       <div className="pdp">
         <div className="gallery">
           <div className="gallery-main">
-            <img src={activeImage} alt={product.name} />
+            <StudioProductImage src={activeImage} alt={product.name} fit="contain" />
           </div>
           {gallery.length > 1 && (
             <div className="gallery-thumbs" role="list">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { money } from "../format";
+import StudioProductImage from "./StudioProductImage";
 
 const SLIDE_MS = 2800;
 const FALLBACK_IMG = "/images/studio-table.jpg";
@@ -88,16 +89,12 @@ export default function HeroNewArrivalsStrip({ products = [] }) {
           <div className="hero-arrivals-circle-wrap">
             <span className="hero-arrivals-price">{money(current.price)}</span>
             <div className="hero-arrivals-circle">
-              <img
+              <StudioProductImage
                 src={src}
                 alt={current.name}
+                fallback={FALLBACK_IMG}
+                fit="cover"
                 loading="eager"
-                decoding="async"
-                onError={(event) => {
-                  if (event.currentTarget.dataset.fallback === "1") return;
-                  event.currentTarget.dataset.fallback = "1";
-                  event.currentTarget.src = FALLBACK_IMG;
-                }}
               />
             </div>
           </div>

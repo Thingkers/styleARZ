@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { money } from "../format";
 import { useShop } from "../context/ShopContext";
+import StudioProductImage from "./StudioProductImage";
 
 export default function ProductCard({ product }) {
   const { wishlist, toggleWish } = useShop();
@@ -8,14 +9,11 @@ export default function ProductCard({ product }) {
   return (
     <article className="product-card">
       <Link to={`/product/${product.id}`} className="product-media">
-        <img
+        <StudioProductImage
           src={product.image || "/images/studio-table.jpg"}
           alt={product.name}
-          onError={(event) => {
-            if (event.currentTarget.dataset.fallback === "1") return;
-            event.currentTarget.dataset.fallback = "1";
-            event.currentTarget.src = "/images/studio-table.jpg";
-          }}
+          fit="cover"
+          loading="lazy"
         />
         <span>{product.audience} · {product.category}</span>
       </Link>

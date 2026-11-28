@@ -4,6 +4,7 @@ import { money } from "../format";
 import { defaultSize } from "../commerce";
 import { useShop } from "../context/ShopContext";
 import { Loading, Modal } from "./ui";
+import StudioProductImage from "./StudioProductImage";
 
 const FALLBACK_IMG = "/images/studio-table.jpg";
 const SLIDER_PER_PAGE = 4;
@@ -55,16 +56,12 @@ function InteractiveCard({ product, onQuickView }) {
           onClick={() => onQuickView(product)}
           aria-label={`Quick view ${product.name}`}
         >
-          <img
+          <StudioProductImage
             src={src}
             alt={product.name}
+            fallback={FALLBACK_IMG}
+            fit="contain"
             loading="lazy"
-            decoding="async"
-            onError={(event) => {
-              if (event.currentTarget.dataset.fallback === "1") return;
-              event.currentTarget.dataset.fallback = "1";
-              event.currentTarget.src = FALLBACK_IMG;
-            }}
           />
           <span className="home-casual-circle-hint">Quick view</span>
         </button>
@@ -165,12 +162,11 @@ function QuickViewModal({ product, onClose }) {
       <div className="qv-grid">
         <div className="qv-media">
           <div className="qv-full-frame">
-            <img
+            <StudioProductImage
               src={activeImg}
               alt={product.name}
-              onError={(event) => {
-                event.currentTarget.src = FALLBACK_IMG;
-              }}
+              fallback={FALLBACK_IMG}
+              fit="contain"
             />
           </div>
           {gallery.length > 1 && (

@@ -1,7 +1,9 @@
 /**
  * Local inventory photo polish — Canvas only, no third-party APIs.
- * Levels + mild white-balance, light deskew, plain-background cleanup when corners look light.
+ * Levels + mild white-balance, plain/white background detection, and
+ * blurred cloth-harmonized studio backdrop fill.
  */
+import { extractGarmentPalette } from "../../lib/studioBackdrop";
 
 export const MAX_EDGE = 1600;
 export const MAX_BYTES = 1.9 * 1024 * 1024;
@@ -227,6 +229,25 @@ function floodClearBackground(ctx, width, height) {
     tryPush(x, y - 1);
   }
 
+  // Soft 1-pixel edge feather on flood-fill boundary so garment edges blend smoothly
+  // into the blurred backdrop without a harsh white fringe.
+  const alphaCopy = new Uint8Array(width * height);
+  for (let idx = 0; idx < width * height; idx++) alphaCopy[idx] = data[idx * 4 + 3];
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = y * width + x;
+      if (alphaCopy[idx] === 0) continue;
+      let transparentNeighbors = 0;
+      if (alphaCopy[idx - 1] === 0) transparentNeighbors++;
+      if (alphaCopy[idx + 1] === 0) transparentNeighbors++;
+      if (alphaCopy[idx - width] === 0) transparentNeighbors++;
+      if (alphaCopy[idx + width] === 0) transparentNeighbors++;
+      if (transparentNeighbors > 0) {
+        data[idx * 4 + 3] = Math.round(255 * (1 - transparentNeighbors * 0.2));
+      }
+    }
+  }
+
   ctx.putImageData(imageData, 0, 0);
   return true;
 }
@@ -258,7 +279,88 @@ function contentBounds(ctx, width, height) {
   return { minX, minY, maxX, maxY };
 }
 
-function frameOnWhite(sourceCanvas, cleared) {
+function paintBlurredColorBackdrop(ctx, outW, outH, sourceCanvas, bounds, palette) {
+  // 1. Base harmonious studio radial gradient derived from the garment's colours
+  const baseGrad = ctx.createRadialGradient(
+    outW * 0.5,
+    outH * 0.44,
+    Math.min(outW, outH) * 0.08,
+    outW * 0.5,
+    outH * 0.5,
+    Math.max(outW, outH) * 0.8
+  );
+  baseGrad.addColorStop(0, palette.center);
+  baseGrad.addColorStop(0.55, palette.mid);
+  baseGrad.addColorStop(1, palette.edge);
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, outW, outH);
+
+  // 2. Soft blurred ambient colour clouds echoing the cloth's primary & secondary hues
+  const glowA = ctx.createRadialGradient(
+    outW * 0.22,
+    outH * 0.24,
+    0,
+    outW * 0.22,
+    outH * 0.24,
+    Math.max(outW, outH) * 0.65
+  );
+  glowA.addColorStop(0, palette.glowA);
+  glowA.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glowA;
+  ctx.fillRect(0, 0, outW, outH);
+
+  const glowB = ctx.createRadialGradient(
+    outW * 0.8,
+    outH * 0.78,
+    0,
+    outW * 0.8,
+    outH * 0.78,
+    Math.max(outW, outH) * 0.65
+  );
+  glowB.addColorStop(0, palette.glowB);
+  glowB.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glowB;
+  ctx.fillRect(0, 0, outW, outH);
+
+  // 3. Heavily blurred scaled echo of the garment itself for organic studio colour harmony
+  const contentW = Math.max(1, bounds.maxX - bounds.minX + 1);
+  const contentH = Math.max(1, bounds.maxY - bounds.minY + 1);
+  ctx.save();
+  try {
+    ctx.filter = `blur(${Math.max(24, Math.round(Math.max(outW, outH) * 0.055))}px) saturate(1.18)`;
+  } catch {
+    /* older canvas implementations without filter still keep the harmonious gradients */
+  }
+  ctx.globalAlpha = 0.28;
+  ctx.drawImage(
+    sourceCanvas,
+    bounds.minX,
+    bounds.minY,
+    contentW,
+    contentH,
+    -outW * 0.14,
+    -outH * 0.14,
+    outW * 1.28,
+    outH * 1.28
+  );
+  ctx.restore();
+
+  // 4. Gentle center studio lift so the garment pops cleanly off the backdrop
+  const lift = ctx.createRadialGradient(
+    outW * 0.5,
+    outH * 0.46,
+    0,
+    outW * 0.5,
+    outH * 0.46,
+    Math.max(outW, outH) * 0.58
+  );
+  lift.addColorStop(0, "rgba(255, 255, 255, 0.26)");
+  lift.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = lift;
+  ctx.fillRect(0, 0, outW, outH);
+}
+
+function frameWithBackdrop(sourceCanvas, cleared) {
   const width = sourceCanvas.width;
   const height = sourceCanvas.height;
   const srcCtx = sourceCanvas.getContext("2d");
@@ -284,8 +386,16 @@ function frameOnWhite(sourceCanvas, cleared) {
   const outW = Math.max(1, Math.round(frameW * outScale));
   const outH = Math.max(1, Math.round(frameH * outScale));
   const { canvas, ctx } = createCanvas(outW, outH);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, outW, outH);
+
+  const { data } = srcCtx.getImageData(0, 0, width, height);
+  const palette = extractGarmentPalette(data, width, height, bounds);
+
+  if (cleared) {
+    paintBlurredColorBackdrop(ctx, outW, outH, sourceCanvas, bounds, palette);
+  } else {
+    // Non-white lifestyle photo: fill any 4:5 letterbox margin with a blurred cover echo
+    paintBlurredColorBackdrop(ctx, outW, outH, sourceCanvas, bounds, palette);
+  }
 
   const scale = outScale;
   const dx = Math.round((outW - contentW * scale) / 2);
@@ -325,7 +435,7 @@ export async function enhancePhoto(src) {
   }
 
   const cleared = floodClearBackground(ctx, canvas.width, canvas.height);
-  const framed = frameOnWhite(canvas, cleared);
+  const framed = frameWithBackdrop(canvas, cleared);
   return toJpeg(framed);
 }
 

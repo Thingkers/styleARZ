@@ -248,8 +248,8 @@ export function InventoryList() {
     if (
       !window.confirm(
         already
-          ? `Photos were already beautified this session. Run again on ${targets.length} item${targets.length === 1 ? "" : "s"}? Originals are kept so you can restore.`
-          : `Beautify photos on ${targets.length} inventory item${targets.length === 1 ? "" : "s"}? Light/background only (no rotation). Current photos are saved as Original so you can restore.`
+          ? `Photos were already beautified this session. Run again on ${targets.length} item${targets.length === 1 ? "" : "s"}? White backgrounds will be filled with a blurred cloth-matched backdrop (originals are kept so you can restore).`
+          : `Beautify photos on ${targets.length} inventory item${targets.length === 1 ? "" : "s"}? White backgrounds will be filled with a blurred cloth-matched backdrop (no rotation). Current photos are saved as Original so you can restore.`
       )
     ) {
       return;
