@@ -9648,13 +9648,13 @@ label.inv-photo-frame:hover {
   scroll-snap-align: start;
 }
 
-/* Card with circular image framing */
+/* Card with full rectangular product image */
 .home-casual-card {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  padding: 1rem 0.95rem 0.95rem;
-  border-radius: 20px;
+  padding: 0.75rem;
+  border-radius: 18px;
   background: var(--white);
   border: 1px solid var(--line);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
@@ -9667,43 +9667,40 @@ label.inv-photo-frame:hover {
 .home-casual-stage {
   position: relative;
   display: grid;
-  place-items: center;
-  padding: 0.45rem 0.25rem 0.6rem;
+  justify-items: center;
 }
 .home-casual-circle {
   position: relative;
-  width: min(100%, 212px);
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
   padding: 0;
-  border: 3px solid #fff;
-  outline: 2px solid rgba(255, 102, 0, 0.28);
-  background: radial-gradient(circle at 30% 25%, #fff, #f2ede5);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.09);
+  border: 1px solid var(--line);
+  background: #f5f2ec;
   overflow: hidden;
   cursor: pointer;
-  display: block;
-  transition: outline-color 0.2s ease, transform 0.25s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease;
 }
 .home-casual-circle img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 32%;
-  transform: scale(1.38);
+  object-fit: contain;
   display: block;
-  transition: transform 0.4s ease;
+  transition: transform 0.35s ease;
 }
 .home-casual-circle:hover {
-  outline-color: var(--brand);
+  border-color: var(--brand);
 }
 .home-casual-circle:hover img {
-  transform: scale(1.48);
+  transform: scale(1.03);
 }
 .home-casual-circle-hint {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  bottom: 12px;
   transform: translateX(-50%) translateY(6px);
   padding: 0.28rem 0.72rem;
   border-radius: 999px;
@@ -9724,8 +9721,8 @@ label.inv-photo-frame:hover {
 }
 .home-casual-badge {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: 0.55rem;
+  left: 0.55rem;
   padding: 0.22rem 0.55rem;
   border-radius: 999px;
   background: var(--brand);
@@ -9740,12 +9737,12 @@ label.inv-photo-frame:hover {
 }
 .home-casual-wish {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 0.5rem;
+  right: 0.5rem;
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  background: var(--white);
+  background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--line);
   color: #111;
   z-index: 2;

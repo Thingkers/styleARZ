@@ -48,7 +48,7 @@ function InteractiveCard({ product, onQuickView }) {
           {saved ? "♥" : "♡"}
         </button>
 
-        {/* Circular frame masks unpolished backgrounds; clicking opens the full uncropped image in Quick View. */}
+        {/* Full rectangular product image; clicking opens Quick View. */}
         <button
           type="button"
           className="home-casual-circle"
@@ -364,7 +364,7 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
           <p className="kicker">New Arrivals · Shop Online</p>
           <h2>Shop the Latest Collection</h2>
           <p className="home-casuals-sub">
-            Ready-to-ship styles from StyleARZ — tap any circle for the full image and quick add.
+            Ready-to-ship styles from StyleARZ — click any piece for quick view, sizes, and add to bag.
           </p>
         </div>
         <div className="home-casuals-head-actions">
