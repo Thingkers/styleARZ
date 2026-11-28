@@ -55,29 +55,30 @@ function invoicePrintCss(preset, heightMm, topMm, turned = false) {
       width: ${width}mm !important;
       max-width: ${width}mm !important;
       margin: 0 !important;
-      padding: ${thermal ? `${top}mm 2.5mm 3mm` : "4mm"} !important;
+      padding: ${thermal ? `${top}mm 2mm 4mm` : "4mm"} !important;
       border: 0 !important;
       border-radius: 0 !important;
       box-shadow: none !important;
       background: #fff !important;
       color: ${thermal ? "#000" : "#111"} !important;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: ${narrow ? "9px" : thermal ? "10.5px" : "12px"} !important;
+      font-size: ${narrow ? "9.5px" : thermal ? "11px" : "12px"} !important;
       line-height: 1.35;
     }
     .pos-invoice-head {
-      display: flex;
+      display: ${thermal ? "block" : "flex"};
       justify-content: space-between;
       gap: 0.4rem;
       flex-wrap: wrap;
-      border-bottom: 1px solid ${thermal ? "#000" : "#ddd"};
+      border-bottom: 1px ${thermal ? "dashed #000" : "solid #ddd"};
       padding-bottom: 0.45rem;
       margin-bottom: 0.45rem;
     }
+    ${thermal ? `.pos-invoice-head > div:first-child { text-align: center; margin-bottom: 0.4rem; padding-bottom: 0.35rem; border-bottom: 1px dashed #000; }` : ""}
     .pos-invoice-brand {
       display: block;
-      font-size: ${thermal ? "16px" : "18px"};
-      letter-spacing: 0.04em;
+      font-size: ${thermal ? "18px" : "18px"};
+      letter-spacing: 0.06em;
       color: ${thermal ? "#000" : "#ff6600"};
       font-weight: 800;
     }
@@ -86,15 +87,15 @@ function invoicePrintCss(preset, heightMm, topMm, turned = false) {
       display: flex;
       gap: 0.4rem;
       justify-content: space-between;
-      margin: 0.1rem 0;
+      margin: 0.12rem 0;
       font-size: inherit;
     }
     .pos-invoice-meta span { color: ${thermal ? "#000" : "#777"}; min-width: 3.5rem; }
     .pos-invoice-meta b, .pos-invoice-meta strong { white-space: nowrap; }
     .pos-invoice-table { width: 100%; border-collapse: collapse; }
     .pos-invoice-table th, .pos-invoice-table td {
-      padding: ${thermal ? "0.2rem 0.1rem" : "0.35rem 0.2rem"};
-      border-bottom: 1px solid ${thermal ? "#000" : "#eee"};
+      padding: ${thermal ? "0.22rem 0.1rem" : "0.35rem 0.2rem"};
+      border-bottom: 1px ${thermal ? "dashed #000" : "solid #eee"};
       vertical-align: top;
       text-align: left;
       font-size: inherit;
@@ -113,19 +114,22 @@ function invoicePrintCss(preset, heightMm, topMm, turned = false) {
     .pos-invoice-totals, .pos-invoice-grand { break-inside: avoid; page-break-inside: avoid; }
     .pos-invoice-item { display: block; }
     .pos-invoice-item img { display: none !important; }
-    .pos-invoice-table small { display: block; color: ${thermal ? "#000" : "#777"}; margin-top: 0.1rem; }
-    .pos-invoice-totals { margin-top: 0.55rem; display: grid; gap: 0.15rem; }
+    .pos-invoice-table small { display: block; color: ${thermal ? "#000" : "#777"}; margin-top: 0.1rem; font-size: 0.88em; }
+    .pos-invoice-totals { margin-top: 0.5rem; display: grid; gap: 0.18rem; }
     .pos-invoice-totals p { display: flex; justify-content: space-between; margin: 0; }
     .pos-invoice-grand {
-      margin-top: 0.25rem !important;
-      padding-top: 0.35rem;
-      border-top: 1px solid ${thermal ? "#000" : "#ddd"};
-      font-size: 1.05em;
+      margin-top: 0.3rem !important;
+      padding: 0.35rem 0;
+      border-top: 1px ${thermal ? "dashed #000" : "solid #ddd"};
+      border-bottom: ${thermal ? "1px dashed #000" : "0"};
+      font-size: ${thermal ? "13px" : "1.05em"};
+      font-weight: 700;
     }
     .pos-invoice-note, .pos-invoice-thanks {
       margin: 0.55rem 0 0;
       color: ${thermal ? "#000" : "#555"};
       font-size: 0.95em;
+      ${thermal ? "text-align: center;" : ""}
     }
     @media print {
       html, body, .pos-invoice {
