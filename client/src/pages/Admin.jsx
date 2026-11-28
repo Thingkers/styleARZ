@@ -466,10 +466,12 @@ function Products() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState("");
+  const [view, setView] = useState("all");
 
   function load() {
-    // Real sellable catalog only (listed inventory). Seed/home images live under Home products.
-    api("/api/products?kind=sellable")
+    // Every sellable product, including inventory hidden from the online shop.
+    // Seed/home images live under Home products.
+    api("/api/admin/products")
       .then((data) => {
         setProducts(data.products);
         setDirty(false);
@@ -544,15 +546,43 @@ function Products() {
 
   if (!products.length && !error) return <Loading />;
 
+  const onlineCount = products.filter((product) => product.listed !== false).length;
+  const hiddenCount = products.length - onlineCount;
+  const visible =
+    view === "online"
+      ? products.filter((product) => product.listed !== false)
+      : view === "hidden"
+        ? products.filter((product) => product.listed === false)
+        : products;
+
   return (
     <div className="catalog-order">
       <div className="inv-flow-head">
         <div>
           <h2>Shop products</h2>
           <p className="muted">
-            Real sellable pieces from inventory (listed in the shop). Drag to set order. Fake/demo images are under{" "}
-            <strong>Home products</strong> only — they never appear here or in inventory import.
+            Every sellable piece, including inventory you keep off the website. Use <strong>Show online</strong> to
+            choose what customers see. Drag to set order. Fake/demo images are under <strong>Home products</strong>{" "}
+            only — they never appear here or in inventory import.
           </p>
+          <div className="catalog-filter" role="tablist" aria-label="Filter products">
+            {[
+              ["all", `All (${products.length})`],
+              ["online", `Online (${onlineCount})`],
+              ["hidden", `Hidden (${hiddenCount})`],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={view === id}
+                className={`chip${view === id ? " is-active" : ""}`}
+                onClick={() => setView(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <button type="button" className="btn solid" disabled={!dirty || saving} onClick={saveChanges}>
           {saving ? "Saving…" : dirty ? "Save changes" : "All saved"}
@@ -561,11 +591,12 @@ function Products() {
       {error && <p className="error">{error}</p>}
       {message && <p className="notice">{message}</p>}
       {dirty && <p className="notice">You have unsaved changes — click Save changes.</p>}
+      {visible.length === 0 && <p className="muted">No products in this view.</p>}
       <ul className="admin-products catalog-order-grid">
-        {products.map((product, index) => (
+        {visible.map((product, index) => (
           <li
             key={product.id}
-            className={dragId === product.id ? "is-dragging" : ""}
+            className={`${dragId === product.id ? "is-dragging" : ""}${product.listed === false ? " is-hidden-online" : ""}`}
             draggable
             onDragStart={() => setDragId(product.id)}
             onDragEnd={() => setDragId("")}
@@ -587,6 +618,7 @@ function Products() {
               <p className="muted">
                 {product.audience} · {product.category}
                 {product.source === "inventory" ? " · Inventory" : ""}
+                {product.listed === false ? " · Not shown online" : ""}
               </p>
               <div className="admin-edit">
                 <label>
@@ -611,6 +643,21 @@ function Products() {
                     }}
                   />
                 </label>
+                {product.source === "inventory" && (
+                  <label className="admin-toggle catalog-featured">
+                    <span>Show online</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={product.listed !== false}
+                      onChange={(event) => {
+                        event.stopPropagation();
+                        save(product, { listed: event.target.checked });
+                      }}
+                      onClick={(event) => event.stopPropagation()}
+                    />
+                  </label>
+                )}
                 <label className="admin-toggle catalog-featured">
                   <span>Featured</span>
                   <input

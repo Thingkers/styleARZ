@@ -445,6 +445,7 @@ function toGroupedShopProduct(items) {
     sizeStock,
     variantIds,
     featured: sorted.some((item) => item.featured),
+    listed: sorted.some((item) => item.listed !== false),
     grade: "A",
     sizes: sizes.length ? sizes : ["One"],
     colors: [{ name: colorName, hex }],
@@ -517,7 +518,28 @@ function setCatalogOrder(db, ids, featuredById) {
       }
     }
   });
-  return shopCatalog(db, { kind: "all" });
+  return shopCatalog(db, { kind: "sellable", includeUnlisted: true });
+}
+
+/** Show or hide a whole style (every size) in the online shop. Inventory and POS are unaffected. */
+function setStyleListed(db, id, listed) {
+  ensureCollections(db);
+  const seed = findById(db, id) || db.inventoryItems.find((item) => (item.styleId || item.id) === id);
+  if (!seed) throw httpError(404, "Item not found.");
+  const key = styleKey(seed);
+  const sharedStyle = seed.styleId || seed.id;
+  const now = new Date().toISOString();
+  let count = 0;
+  db.inventoryItems.forEach((item) => {
+    if (styleKey(item) !== key && (item.styleId || item.id) !== sharedStyle) return;
+    const next = Boolean(listed);
+    if ((item.listed !== false) === next) return;
+    item.listed = next;
+    item.updatedAt = now;
+    item.version = (item.version || 1) + 1;
+    count += 1;
+  });
+  return count;
 }
 
 function productKindOf(product) {
@@ -528,7 +550,11 @@ function shopCatalog(db, options = {}) {
   ensureCollections(db);
   ensureSortOrders(db);
   const kind = options.kind; // "sellable" | "display" | "all" | undefined
-  const listed = db.inventoryItems.filter((item) => item.listed !== false);
+  // Admin passes includeUnlisted to see every inventory style. Rows imported from shop products
+  // (sourceProductId) stay hidden here because the original shop product is already in the list.
+  const listed = db.inventoryItems.filter(
+    (item) => item.listed !== false || (options.includeUnlisted && !item.sourceProductId)
+  );
   const groups = new Map();
   listed.forEach((item) => {
     const key = styleKey(item);
@@ -543,6 +569,7 @@ function shopCatalog(db, options = {}) {
       image: product.image || (Array.isArray(product.images) && product.images[0]) || "/images/studio-table.jpg",
       productKind: productKindOf(product),
       source: product.source || "shop",
+      listed: true,
       sortOrder: Number.isFinite(product.sortOrder) ? product.sortOrder : 9999,
     })),
     ...retail.map((product) => ({ ...product, productKind: "sellable" })),
@@ -965,6 +992,7 @@ module.exports = {
   shopCatalog,
   ensureSortOrders,
   setCatalogOrder,
+  setStyleListed,
   nextSortOrder,
   findShopProduct,
   resolveInventoryVariant,

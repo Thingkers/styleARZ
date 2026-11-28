@@ -9466,3 +9466,28 @@ label.inv-photo-frame:hover {
     margin-left: 0;
   }
 }
+
+/* Admin Products: online / hidden filter and dimmed hidden cards */
+.catalog-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.catalog-filter .chip {
+  border: 1px solid var(--line, #e3dcd2);
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.catalog-filter .chip.is-active {
+  background: var(--ink, #1a1a1a);
+  border-color: var(--ink, #1a1a1a);
+  color: #fff;
+}
+.catalog-order-grid li.is-hidden-online .catalog-card-media img {
+  opacity: 0.45;
+}

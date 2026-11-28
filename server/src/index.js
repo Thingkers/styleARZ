@@ -968,6 +968,12 @@ app.post("/api/admin/home-products/:id/image", requireAdmin, handle(async (req, 
   res.json({ product });
 }));
 
+// Admin Products page: every product, including inventory styles hidden from the online shop.
+app.get("/api/admin/products", requireAdmin, async (req, res) => {
+  const products = inventory.shopCatalog(db, { kind: "sellable", includeUnlisted: true });
+  res.json({ products: withPublicImages(products) });
+});
+
 app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
   const product = db.products.find((entry) => entry.id === req.params.id);
   if (product) {
@@ -1000,6 +1006,9 @@ app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
     }
     await store.save();
     return res.json({ product });
+  }
+  if (req.body.listed !== undefined) {
+    inventory.setStyleListed(db, req.params.id, Boolean(req.body.listed));
   }
   const item = inventory.updateItem(db, req.params.id, {
     featured: req.body.featured,
