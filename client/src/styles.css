@@ -10907,40 +10907,116 @@ label.inv-photo-frame:hover {
   mix-blend-mode: multiply;
 }
 
+.studio-img-wrap.is-zoomable .studio-img-fg {
+  transform-origin: var(--zoom-x, 50%) var(--zoom-y, 50%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.studio-img-wrap.is-zoomable.is-zooming .studio-img-fg {
+  transform: scale(var(--zoom-scale, 1.65));
+  transition: transform 0.12s ease-out;
+}
+
+.studio-img-wrap.is-zoomable.is-locked {
+  touch-action: none;
+}
+
+.studio-img-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  background: radial-gradient(
+    circle 140px at var(--zoom-x, 50%) var(--zoom-y, 50%),
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.05) 48%,
+    rgba(12, 12, 12, 0.16) 100%
+  );
+}
+
+.studio-img-wrap.is-zoomable.is-zooming .studio-img-spotlight {
+  opacity: 1;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .studio-img-wrap.is-zoomable {
     cursor: zoom-in;
   }
-
-  .studio-img-wrap.is-zoomable .studio-img-fg {
-    transform-origin: var(--zoom-x, 50%) var(--zoom-y, 50%);
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
+  .studio-img-wrap.is-zoomable.is-locked {
+    cursor: zoom-out;
   }
+}
 
-  .studio-img-wrap.is-zoomable.is-zooming .studio-img-fg {
-    transform: scale(var(--zoom-scale, 1.65));
-    transition: transform 0.08s ease-out;
-  }
+/* Zoom in / out buttons (on every product image) */
+.studio-zoom-controls {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 0.55rem;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  opacity: 1;
+  transition: opacity 0.18s ease;
+  cursor: default;
+}
 
-  .studio-img-spotlight {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
+@media (hover: hover) and (pointer: fine) {
+  .studio-img-wrap.is-zoomable:not(.is-locked) .studio-zoom-controls {
     opacity: 0;
-    transition: opacity 0.2s ease;
-    background: radial-gradient(
-      circle 140px at var(--zoom-x, 50%) var(--zoom-y, 50%),
-      rgba(255, 255, 255, 0.22) 0%,
-      rgba(255, 255, 255, 0.05) 48%,
-      rgba(12, 12, 12, 0.16) 100%
-    );
   }
-
-  .studio-img-wrap.is-zoomable.is-zooming .studio-img-spotlight {
+  .studio-img-wrap.is-zoomable:hover .studio-zoom-controls,
+  .studio-img-wrap.is-zoomable:focus-within .studio-zoom-controls,
+  .studio-img-wrap.is-zoomable.is-locked .studio-zoom-controls {
     opacity: 1;
   }
+}
+
+.studio-zoom-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(12, 12, 12, 0.82);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.studio-zoom-btn:hover,
+.studio-zoom-btn:focus-visible {
+  background: #ff6600;
+  border-color: #ff6600;
+  outline: none;
+  transform: scale(1.06);
+}
+
+.studio-zoom-btn.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.studio-zoom-btn.is-disabled:hover {
+  background: rgba(12, 12, 12, 0.82);
+  border-color: rgba(255, 255, 255, 0.85);
+  transform: none;
+}
+
+.studio-zoom-level {
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
 }
 
 .qv-full-frame .studio-img-wrap {

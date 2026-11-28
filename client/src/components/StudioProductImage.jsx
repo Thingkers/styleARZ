@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { analyzeLoadedImage } from "../lib/studioBackdrop";
 
 const DEFAULT_FALLBACK = "/images/studio-table.jpg";
+// Click-zoom levels (1 = normal). Each "+" press goes one level deeper.
+const ZOOM_LEVELS = [1, 1.8, 2.8, 4];
 
 /**
  * Product image renderer that:
  * 1. Automatically detects white-background product photos and fills the white background
  *    with a soft, blurred studio backdrop harmonized to the clothing's own colour palette.
- * 2. Optionally supports silky 60fps cursor-tracking zoom + spotlight highlight on hover
- *    (desktop/pointer devices only; touch devices stay unaffected).
+ * 2. Optionally supports cursor-tracking hover zoom + spotlight (desktop pointers).
+ * 3. Shows "+" / "−" buttons: "+" zooms in level by level, "−" appears once zoomed
+ *    and zooms back out. While zoomed, moving the cursor (or finger) pans the image.
  */
 export default function StudioProductImage({
   src,
@@ -19,6 +22,7 @@ export default function StudioProductImage({
   fit = "contain",
   zoomOnHover = false,
   zoomScale = 1.65,
+  zoomControls = true,
   loading,
   decoding = "async",
 }) {
@@ -26,12 +30,17 @@ export default function StudioProductImage({
   const imgRef = useRef(null);
   const [resolvedSrc, setResolvedSrc] = useState(src || fallback);
   const [studio, setStudio] = useState(null);
-  const [zooming, setZooming] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [level, setLevel] = useState(0); // index into ZOOM_LEVELS
+
+  const zoomable = Boolean(zoomOnHover);
+  const locked = level > 0;
 
   useEffect(() => {
     setResolvedSrc(src || fallback);
     setStudio(null);
-    setZooming(false);
+    setHovering(false);
+    setLevel(0);
   }, [src, fallback]);
 
   useEffect(() => {
@@ -51,8 +60,7 @@ export default function StudioProductImage({
     setResolvedSrc(fallback);
   }
 
-  function handlePointerMove(event) {
-    if (!zoomOnHover || event.pointerType === "touch") return;
+  function setOrigin(event) {
     const node = wrapRef.current;
     if (!node) return;
     const rect = node.getBoundingClientRect();
@@ -61,15 +69,51 @@ export default function StudioProductImage({
     const y = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
     node.style.setProperty("--zoom-x", `${x.toFixed(2)}%`);
     node.style.setProperty("--zoom-y", `${y.toFixed(2)}%`);
-    if (!zooming) setZooming(true);
+  }
+
+  function handlePointerMove(event) {
+    if (!zoomable) return;
+    // Touch only pans once the user has zoomed with the buttons.
+    if (event.pointerType === "touch" && !locked) return;
+    setOrigin(event);
+    if (event.pointerType !== "touch" && !hovering) setHovering(true);
   }
 
   function handlePointerLeave() {
-    if (!zoomOnHover) return;
-    setZooming(false);
+    setHovering(false);
+  }
+
+  function stop(event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function zoomIn(event) {
+    stop(event);
+    setLevel((current) => Math.min(ZOOM_LEVELS.length - 1, current + 1));
+  }
+
+  function zoomOut(event) {
+    stop(event);
+    setLevel((current) => Math.max(0, current - 1));
+  }
+
+  function resetZoom(event) {
+    stop(event);
+    setLevel(0);
+  }
+
+  function onKeyActivate(handler) {
+    return (event) => {
+      if (event.key === "Enter" || event.key === " ") handler(event);
+    };
   }
 
   const isTinted = Boolean(studio?.whiteBg && studio?.palette);
+  const activeScale = locked ? ZOOM_LEVELS[level] : hovering ? zoomScale : 1;
+  const isZooming = zoomable && (locked || hovering);
+  const showControls = zoomable && zoomControls;
+
   const wrapStyle = {
     ...(isTinted
       ? {
@@ -80,18 +124,18 @@ export default function StudioProductImage({
           "--studio-glow-b": studio.palette.glowB,
         }
       : {}),
-    ...(zoomOnHover ? { "--zoom-scale": String(zoomScale) } : {}),
+    ...(zoomable ? { "--zoom-scale": String(activeScale) } : {}),
   };
 
   return (
     <span
       ref={wrapRef}
-      className={`studio-img-wrap${isTinted ? " is-studio-tinted" : ""}${zoomOnHover ? " is-zoomable" : ""}${
-        zooming ? " is-zooming" : ""
-      }${className ? ` ${className}` : ""}`}
+      className={`studio-img-wrap${isTinted ? " is-studio-tinted" : ""}${zoomable ? " is-zoomable" : ""}${
+        isZooming ? " is-zooming" : ""
+      }${locked ? " is-locked" : ""}${className ? ` ${className}` : ""}`}
       style={Object.keys(wrapStyle).length ? wrapStyle : undefined}
-      onPointerMove={zoomOnHover ? handlePointerMove : undefined}
-      onPointerLeave={zoomOnHover ? handlePointerLeave : undefined}
+      onPointerMove={zoomable ? handlePointerMove : undefined}
+      onPointerLeave={zoomable ? handlePointerLeave : undefined}
     >
       {isTinted && (
         <img
@@ -111,8 +155,51 @@ export default function StudioProductImage({
         decoding={decoding}
         onLoad={handleLoad}
         onError={handleError}
+        draggable={false}
       />
-      {zoomOnHover && <span className="studio-img-spotlight" aria-hidden="true" />}
+      {zoomable && <span className="studio-img-spotlight" aria-hidden="true" />}
+      {showControls && (
+        <span className="studio-zoom-controls" onClick={stop} onPointerDown={(event) => event.stopPropagation()}>
+          {locked && (
+            <span
+              role="button"
+              tabIndex={0}
+              className="studio-zoom-btn studio-zoom-level"
+              aria-label="Reset zoom"
+              title="Reset zoom"
+              onClick={resetZoom}
+              onKeyDown={onKeyActivate(resetZoom)}
+            >
+              {ZOOM_LEVELS[level].toFixed(1).replace(/\.0$/, "")}×
+            </span>
+          )}
+          {locked && (
+            <span
+              role="button"
+              tabIndex={0}
+              className="studio-zoom-btn"
+              aria-label="Zoom out"
+              title="Zoom out"
+              onClick={zoomOut}
+              onKeyDown={onKeyActivate(zoomOut)}
+            >
+              −
+            </span>
+          )}
+          <span
+            role="button"
+            tabIndex={0}
+            className={`studio-zoom-btn${level >= ZOOM_LEVELS.length - 1 ? " is-disabled" : ""}`}
+            aria-label="Zoom in"
+            aria-disabled={level >= ZOOM_LEVELS.length - 1}
+            title="Zoom in"
+            onClick={zoomIn}
+            onKeyDown={onKeyActivate(zoomIn)}
+          >
+            +
+          </span>
+        </span>
+      )}
     </span>
   );
 }
