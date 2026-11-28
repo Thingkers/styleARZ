@@ -304,6 +304,7 @@ function Overview() {
   const owner = isSuperAdmin(user);
   const [data, setData] = useState(null);
   const [lowInventory, setLowInventory] = useState(null);
+  const [showOrderStatus, setShowOrderStatus] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -354,33 +355,52 @@ function Overview() {
       </div>
 
       {data.charts ? (
-        <div className="admin-chart-grid">
+        <div className={`admin-chart-grid${showOrderStatus ? "" : " is-single"}`}>
           <section className="admin-panel admin-chart-panel">
             <div className="section-head">
               <h2>Revenue · last 14 days</h2>
-              <span className="muted">{money(data.totalRevenue || data.revenue)}</span>
+              <div className="admin-chart-head-actions">
+                <span className="muted">{money(data.totalRevenue || data.revenue)}</span>
+                <button
+                  type="button"
+                  className="btn line small"
+                  aria-expanded={showOrderStatus}
+                  onClick={() => setShowOrderStatus((open) => !open)}
+                >
+                  {showOrderStatus ? "Hide status ▾" : "Orders by status ▸"}
+                </button>
+              </div>
             </div>
             <RevenueBarChart series={data.charts.revenueSeries || []} />
           </section>
-          <section className="admin-panel admin-chart-panel">
-            <div className="section-head">
-              <h2>Orders by status</h2>
-            </div>
-            <StatusDonutChart segments={data.charts.orderStatus || []} />
-            <div className="admin-pay-mix">
-              <p className="kicker">Online payment mix</p>
-              <ul>
-                <li>
-                  <span>Card</span>
-                  <strong>{data.charts.paymentMix?.card || 0}</strong>
-                </li>
-                <li>
-                  <span>Cash on delivery</span>
-                  <strong>{data.charts.paymentMix?.cod || 0}</strong>
-                </li>
-              </ul>
-            </div>
-          </section>
+          {showOrderStatus ? (
+            <section className="admin-panel admin-chart-panel">
+              <div className="section-head">
+                <h2>Orders by status</h2>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setShowOrderStatus(false)}
+                >
+                  Hide
+                </button>
+              </div>
+              <StatusDonutChart segments={data.charts.orderStatus || []} />
+              <div className="admin-pay-mix">
+                <p className="kicker">Online payment mix</p>
+                <ul>
+                  <li>
+                    <span>Card</span>
+                    <strong>{data.charts.paymentMix?.card || 0}</strong>
+                  </li>
+                  <li>
+                    <span>Cash on delivery</span>
+                    <strong>{data.charts.paymentMix?.cod || 0}</strong>
+                  </li>
+                </ul>
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 

@@ -2333,6 +2333,15 @@ textarea {
   gap: 0.9rem;
   margin-bottom: 1.35rem;
 }
+.admin-chart-grid.is-single {
+  grid-template-columns: 1fr;
+}
+.admin-chart-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
 
 .admin-chart-panel .section-head {
   margin-bottom: 0.65rem;
