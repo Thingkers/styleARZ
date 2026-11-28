@@ -18,6 +18,7 @@ import PosSales from "./admin/PosSales";
 import Settings from "./admin/Settings";
 import PrinterRolls from "./admin/PrinterRolls";
 import ProductDetails from "./admin/ProductDetails";
+import { printPackingSlip } from "./admin/printPackingSlip";
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
 import Messages from "./admin/Messages";
@@ -692,23 +693,45 @@ function Products() {
   );
 }
 
+const ORDER_STAGES = [
+  { id: "confirmed", label: "Confirmed" },
+  { id: "packing", label: "Packing" },
+  { id: "shipped", label: "Shipped" },
+  { id: "delivered", label: "Delivered" },
+];
+
+const NEXT_STAGE = {
+  confirmed: { status: "packing", label: "Start packing →" },
+  packing: { status: "shipped", label: "Mark shipped →" },
+  shipped: { status: "delivered", label: "Mark delivered ✓" },
+};
+
 function paymentLabel(order) {
   if (order.paymentMethod === "mobile") {
     return order.paymentRef ? `Mobile banking · ${order.paymentRef}` : "Mobile banking";
   }
   if (order.paymentMethod === "cod" || (!order.paymentLast4 && order.paymentMethod !== "card")) {
-    return "Cash on delivery";
+    return order.codCollected ? "COD (collected)" : "Cash on delivery";
   }
   return `Card ···· ${order.paymentLast4 || "····"}`;
+}
+
+function stageTimestamp(order, stageId) {
+  if (stageId === "confirmed") return order.createdAt || null;
+  if (order[`${stageId}At`]) return order[`${stageId}At`];
+  const hit = (order.statusHistory || []).find((entry) => entry.status === stageId);
+  return hit ? hit.at : null;
 }
 
 function Orders() {
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [copiedId, setCopiedId] = useState("");
-  const [savingNoteId, setSavingNoteId] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [smsBusyId, setSmsBusyId] = useState("");
 
   function load() {
     api("/api/admin/orders")
@@ -720,26 +743,43 @@ function Orders() {
     load();
   }, []);
 
-  async function setStatus(id, status) {
+  async function patchOrder(id, patch, successMsg) {
+    setBusyId(id);
     setError("");
+    setNotice("");
     try {
-      await api(`/api/admin/orders/${id}`, { method: "PATCH", body: { status } });
-      load();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function saveDeliveryNote(id, deliveryNote) {
-    setSavingNoteId(id);
-    setError("");
-    try {
-      const data = await api(`/api/admin/orders/${id}`, { method: "PATCH", body: { deliveryNote } });
+      const data = await api(`/api/admin/orders/${id}`, { method: "PATCH", body: patch });
       setOrders((current) => current.map((entry) => (entry.id === id ? data.order : entry)));
+      if (successMsg) setNotice(successMsg);
     } catch (err) {
       setError(err.message);
     } finally {
-      setSavingNoteId("");
+      setBusyId("");
+    }
+  }
+
+  async function sendStatusSms(order) {
+    if (!order.phone) {
+      setError(`Order ${order.id} has no phone number.`);
+      return;
+    }
+    setSmsBusyId(order.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api(`/api/admin/orders/${order.id}/sms`, { method: "POST" });
+      if (result.order) {
+        setOrders((current) => current.map((entry) => (entry.id === order.id ? result.order : entry)));
+      }
+      setNotice(
+        result.provider === "log"
+          ? `Status SMS logged for ${order.phone} (${order.status}).`
+          : `Status SMS sent to ${order.phone} (${order.status}).`
+      );
+    } catch (err) {
+      setError(err.message || "Could not send SMS.");
+    } finally {
+      setSmsBusyId("");
     }
   }
 
@@ -750,6 +790,7 @@ function Orders() {
       `Name: ${order.name || ""}`,
       order.phone ? `Phone: ${order.phone}` : null,
       `Address: ${[order.address, order.city, order.country].filter(Boolean).join(", ")}`,
+      order.courier || order.trackingNo ? `Courier: ${[order.courier, order.trackingNo].filter(Boolean).join(" · ")}` : null,
       order.notes ? `Note: ${order.notes}` : null,
     ]
       .filter(Boolean)
@@ -759,6 +800,14 @@ function Orders() {
       window.setTimeout(() => setCopiedId((cur) => (cur === order.id ? "" : cur)), 2000);
     });
   }
+
+  const counts = useMemo(() => {
+    const map = { all: orders.length, confirmed: 0, packing: 0, shipped: 0, delivered: 0, cancelled: 0 };
+    orders.forEach((order) => {
+      if (map[order.status] !== undefined) map[order.status] += 1;
+    });
+    return map;
+  }, [orders]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -773,6 +822,8 @@ function Orders() {
         order.address,
         order.city,
         order.country,
+        order.courier,
+        order.trackingNo,
         order.paymentMethod,
         order.paymentRef,
         ...(order.items || []).map((i) => i.name),
@@ -782,21 +833,20 @@ function Orders() {
     });
   }, [orders, statusFilter, search]);
 
-  if (error) return <p className="error">{error}</p>;
-
   return (
     <div className="admin-orders-wrap">
       <div className="inv-flow-head">
         <div>
-          <h2>Online orders & delivery</h2>
+          <h2>Online orders &amp; delivery</h2>
           <p className="muted">
-            Every COD, mobile banking, and card order with full delivery address, phone, and items to pack.
+            Move each order through <strong>Confirmed → Packing → Shipped → Delivered</strong>, print packing slips,
+            add courier tracking, and notify customers.
           </p>
         </div>
         <input
           type="search"
           className="admin-orders-search"
-          placeholder="Search order ID, name, phone, address…"
+          placeholder="Search order ID, name, phone, address, tracking…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -804,12 +854,12 @@ function Orders() {
 
       <div className="catalog-filter" role="tablist" aria-label="Filter orders by status">
         {[
-          ["all", `All (${orders.length})`],
-          ["confirmed", "Confirmed"],
-          ["packing", "Packing"],
-          ["shipped", "Shipped"],
-          ["delivered", "Delivered"],
-          ["cancelled", "Cancelled"],
+          ["all", `All (${counts.all})`],
+          ["confirmed", `Confirmed (${counts.confirmed})`],
+          ["packing", `Packing (${counts.packing})`],
+          ["shipped", `Shipped (${counts.shipped})`],
+          ["delivered", `Delivered (${counts.delivered})`],
+          ["cancelled", `Cancelled (${counts.cancelled})`],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -824,13 +874,19 @@ function Orders() {
         ))}
       </div>
 
+      {error && <p className="error">{error}</p>}
+      {notice && <p className="notice">{notice}</p>}
       {visible.length === 0 && <p className="muted">No matching online orders.</p>}
 
       <ul className="admin-orders-cards">
         {visible.map((order) => {
           const fullAddress = [order.address, order.city, order.country].filter(Boolean).join(", ");
+          const stageIdx = ORDER_STAGES.findIndex((s) => s.id === order.status);
+          const next = NEXT_STAGE[order.status] || null;
+          const isBusy = busyId === order.id;
+
           return (
-            <li key={order.id} className="admin-order-card">
+            <li key={order.id} className={`admin-order-card status-card-${order.status}`}>
               <header className="admin-order-head">
                 <div>
                   <strong className="admin-order-id">{order.id}</strong>
@@ -843,7 +899,13 @@ function Orders() {
                   <strong className="admin-order-total">{money(order.total)}</strong>
                   <label className="admin-order-status">
                     <span>Status</span>
-                    <select value={order.status} onChange={(event) => setStatus(order.id, event.target.value)}>
+                    <select
+                      value={order.status}
+                      disabled={isBusy}
+                      onChange={(event) =>
+                        patchOrder(order.id, { status: event.target.value }, `Order ${order.id} → ${event.target.value}.`)
+                      }
+                    >
                       {["confirmed", "packing", "shipped", "delivered", "cancelled"].map((status) => (
                         <option key={status} value={status}>
                           {status}
@@ -854,13 +916,93 @@ function Orders() {
                 </div>
               </header>
 
+              {/* 4-step fulfillment progress bar */}
+              {order.status === "cancelled" ? (
+                <div className="order-cancelled-bar">
+                  <strong>Cancelled</strong>
+                  <span>
+                    {order.cancelledAt ? `Cancelled on ${prettyDate(order.cancelledAt)} · ` : ""}
+                    Stock restored to inventory.
+                  </span>
+                </div>
+              ) : (
+                <ol className="order-stepper" aria-label="Order fulfillment progress">
+                  {ORDER_STAGES.map((stage, idx) => {
+                    const done = stageIdx >= idx;
+                    const current = stageIdx === idx;
+                    const ts = stageTimestamp(order, stage.id);
+                    return (
+                      <li
+                        key={stage.id}
+                        className={`${done ? "is-done" : ""} ${current ? "is-current" : ""}`}
+                      >
+                        <span className="order-step-dot">{done ? "✓" : idx + 1}</span>
+                        <div>
+                          <strong>{stage.label}</strong>
+                          {ts && <small>{prettyDate(ts)}</small>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+
+              {/* Primary fulfillment actions */}
+              <div className="admin-order-actions">
+                {next && (
+                  <button
+                    type="button"
+                    className="btn solid"
+                    disabled={isBusy}
+                    onClick={() =>
+                      patchOrder(
+                        order.id,
+                        { status: next.status },
+                        `Order ${order.id} moved to ${next.status}.`
+                      )
+                    }
+                  >
+                    {isBusy ? "Updating…" : next.label}
+                  </button>
+                )}
+                <button type="button" className="btn line" onClick={() => printPackingSlip(order)}>
+                  Print packing slip
+                </button>
+                <button type="button" className="btn line" onClick={() => copyAddress(order)}>
+                  {copiedId === order.id ? "Copied ✓" : "Copy for courier"}
+                </button>
+                {order.phone && (
+                  <button
+                    type="button"
+                    className="btn line"
+                    disabled={smsBusyId === order.id}
+                    onClick={() => sendStatusSms(order)}
+                  >
+                    {smsBusyId === order.id ? "Sending SMS…" : "Send status SMS"}
+                  </button>
+                )}
+                <Link className="text-link" to={`/order/${order.id}`} target="_blank" rel="noreferrer">
+                  Tracking page ↗
+                </Link>
+                {order.status !== "cancelled" && order.status !== "delivered" && (
+                  <button
+                    type="button"
+                    className="text-link admin-order-cancel"
+                    disabled={isBusy}
+                    onClick={() => {
+                      if (!window.confirm(`Cancel order ${order.id} and restore its stock?`)) return;
+                      patchOrder(order.id, { status: "cancelled" }, `Order ${order.id} cancelled and stock restored.`);
+                    }}
+                  >
+                    Cancel order
+                  </button>
+                )}
+              </div>
+
               <div className="admin-order-grid">
                 <div className="admin-order-delivery">
                   <div className="admin-order-subhead">
-                    <span>Delivery address</span>
-                    <button type="button" className="text-link" onClick={() => copyAddress(order)}>
-                      {copiedId === order.id ? "Copied ✓" : "Copy for courier"}
-                    </button>
+                    <span>Delivery address &amp; courier</span>
                   </div>
                   <p>
                     <strong>{order.name}</strong>
@@ -877,15 +1019,43 @@ function Orders() {
                   </p>
                   <p className="admin-order-addr">{fullAddress || "No address provided"}</p>
                   {order.notes && <p className="admin-order-note">Customer note: {order.notes}</p>}
+
+                  <div className="admin-order-courier-grid">
+                    <label className="admin-order-courier">
+                      <span>Courier</span>
+                      <input
+                        type="text"
+                        defaultValue={order.courier || ""}
+                        placeholder="Steadfast / Pathao / RedX"
+                        onBlur={(event) => {
+                          const nextVal = event.target.value.trim();
+                          if (nextVal !== (order.courier || "")) patchOrder(order.id, { courier: nextVal });
+                        }}
+                      />
+                    </label>
+                    <label className="admin-order-courier">
+                      <span>Tracking #</span>
+                      <input
+                        type="text"
+                        defaultValue={order.trackingNo || ""}
+                        placeholder="Consignment / tracking ID"
+                        onBlur={(event) => {
+                          const nextVal = event.target.value.trim();
+                          if (nextVal !== (order.trackingNo || "")) patchOrder(order.id, { trackingNo: nextVal });
+                        }}
+                      />
+                    </label>
+                  </div>
+
                   <label className="admin-order-courier">
-                    <span>Courier / tracking note {savingNoteId === order.id ? "(saving…)" : ""}</span>
+                    <span>Delivery note</span>
                     <input
                       type="text"
                       defaultValue={order.deliveryNote || ""}
-                      placeholder="e.g. Steadfast #12345, rider called…"
+                      placeholder="Rider phone, gate instructions, delivery remarks…"
                       onBlur={(event) => {
-                        const next = event.target.value.trim();
-                        if (next !== (order.deliveryNote || "")) saveDeliveryNote(order.id, next);
+                        const nextVal = event.target.value.trim();
+                        if (nextVal !== (order.deliveryNote || "")) patchOrder(order.id, { deliveryNote: nextVal });
                       }}
                     />
                   </label>

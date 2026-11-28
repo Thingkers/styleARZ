@@ -297,10 +297,13 @@ export function Checkout() {
           </ul>
           <p><span>Subtotal</span><strong>{money(subtotal)}</strong></p>
           <p><span>Shipping</span><strong>{shipping === 0 ? "Complimentary" : money(shipping)}</strong></p>
-          <p><span>Payment</span><strong>{payByCard ? "Card" : "Cash on delivery"}</strong></p>
+          <p>
+            <span>Payment</span>
+            <strong>{payByCard ? "Card" : payByMobile ? "Mobile banking" : "Cash on delivery"}</strong>
+          </p>
           <p className="total"><span>Total</span><strong>{money(subtotal + shipping)}</strong></p>
           <button className="btn solid" type="submit" disabled={busy}>
-            {busy ? "Placing order" : payByCard ? "Place order" : "Place COD order"}
+            {busy ? "Placing order" : payByCard ? "Place order" : payByMobile ? "Place order" : "Place COD order"}
           </button>
         </aside>
       </form>
@@ -308,11 +311,18 @@ export function Checkout() {
   );
 }
 
+const TRACK_STAGES = [
+  { id: "confirmed", label: "Confirmed" },
+  { id: "packing", label: "Packing" },
+  { id: "shipped", label: "Shipped" },
+  { id: "delivered", label: "Delivered" },
+];
+
 export function Confirmation() {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
-  useDocumentTitle("Order confirmed");
+  useDocumentTitle(order ? `Order ${order.id}` : "Order status");
 
   useEffect(() => {
     api(`/api/orders/${id}`)
@@ -320,15 +330,58 @@ export function Confirmation() {
       .catch((err) => setError(err.message));
   }, [id]);
 
+  const stageIdx = order ? TRACK_STAGES.findIndex((s) => s.id === order.status) : -1;
+
   return (
     <div className="page wrap narrow">
-      <PageHeader kicker="Confirmed" title="The order is with the atelier" lede={order ? `Reference ${order.id}` : "Fetching the confirmation"} />
+      <PageHeader
+        kicker={order?.status ? `Order ${order.status}` : "Order"}
+        title={order ? `Order ${order.id}` : "Fetching order"}
+        lede={order ? `Placed on ${new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "Checking your order status"}
+      />
       {error && <p className="error">{error}</p>}
       {order && (
         <div className="panel">
-          <p className={`status status-${order.status}`}>{order.status}</p>
+          {order.status === "cancelled" ? (
+            <div className="order-cancelled-bar">
+              <strong>Order cancelled</strong>
+              <span>Contact StyleARZ if you have any questions.</span>
+            </div>
+          ) : (
+            <ol className="order-stepper" aria-label="Order progress">
+              {TRACK_STAGES.map((stage, idx) => {
+                const done = stageIdx >= idx;
+                const current = stageIdx === idx;
+                const ts =
+                  stage.id === "confirmed"
+                    ? order.createdAt
+                    : order[`${stage.id}At`] || (order.statusHistory || []).find((h) => h.status === stage.id)?.at;
+                return (
+                  <li key={stage.id} className={`${done ? "is-done" : ""} ${current ? "is-current" : ""}`}>
+                    <span className="order-step-dot">{done ? "✓" : idx + 1}</span>
+                    <div>
+                      <strong>{stage.label}</strong>
+                      {ts && (
+                        <small>
+                          {new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                        </small>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {(order.courier || order.trackingNo) && (
+            <p className="order-track-box">
+              <strong>Courier:</strong> {[order.courier, order.trackingNo].filter(Boolean).join(" · #")}
+            </p>
+          )}
           <p>
-            {order.name} · {order.email}
+            <strong>{order.name}</strong>
+            {order.phone ? ` · ${order.phone}` : ""}
+            {order.email ? ` · ${order.email}` : ""}
           </p>
           <p>
             {order.address}, {order.city}, {order.country}

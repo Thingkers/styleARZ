@@ -379,6 +379,7 @@ app.post("/api/orders", async (req, res) => {
       inventory.findById(db, item.productId);
     if (retail) retail.stock -= item.qty;
   });
+  const now = new Date().toISOString();
   const order = {
     id: `SA-${10000 + Math.floor(Math.random() * 90000)}`,
     userId: req.user ? req.user.id : null,
@@ -396,8 +397,13 @@ app.post("/api/orders", async (req, res) => {
     paymentMethod,
     paymentLast4: paymentMethod === "card" ? last4 : null,
     paymentRef,
+    courier: "",
+    trackingNo: "",
+    deliveryNote: "",
+    codCollected: false,
     status: "confirmed",
-    createdAt: new Date().toISOString(),
+    statusHistory: [{ status: "confirmed", at: now, by: "customer" }],
+    createdAt: now,
   };
   db.orders.unshift(order);
   if (req.user) {
@@ -854,21 +860,115 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
   res.json({ orders: db.orders });
 });
 
-app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
+function adjustOrderStock(order, direction) {
+  // direction = +1 restores stock (when cancelling); -1 deducts stock (when un-cancelling).
+  (order.items || []).forEach((item) => {
+    const qty = Number(item.qty || 0) * direction;
+    if (!qty) return;
+    const shop = db.products.find((entry) => entry.id === item.productId);
+    if (shop) {
+      shop.stock = Math.max(0, Number(shop.stock || 0) + qty);
+      return;
+    }
+    const retail =
+      inventory.resolveInventoryVariant(db, item.productId, item.size) ||
+      inventory.findById(db, item.productId);
+    if (retail) retail.stock = Math.max(0, Number(retail.stock || 0) + qty);
+  });
+}
+
+function orderStatusMessage(order) {
+  const track = [order.courier, order.trackingNo].filter(Boolean).join(" #");
+  switch (order.status) {
+    case "packing":
+      return `StyleARZ: Order ${order.id} is being packed and prepared for dispatch.`;
+    case "shipped":
+      return `StyleARZ: Order ${order.id} has been shipped${track ? ` via ${track}` : ""}. Total: Tk ${order.total}.`;
+    case "delivered":
+      return `StyleARZ: Order ${order.id} has been delivered. Thank you for shopping with StyleARZ!`;
+    case "cancelled":
+      return `StyleARZ: Order ${order.id} has been cancelled. Contact us if you need help.`;
+    default:
+      return `StyleARZ: Order ${order.id} is confirmed. Total: Tk ${order.total}.`;
+  }
+}
+
+app.patch("/api/admin/orders/:id", requireAdmin, handle(async (req, res) => {
   const order = db.orders.find((entry) => entry.id === req.params.id);
   if (!order) return fail(res, 404, "Order not found.");
   const allowed = ["confirmed", "packing", "shipped", "delivered", "cancelled"];
-  if (req.body.status !== undefined) {
-    if (!allowed.includes(req.body.status)) return fail(res, 400, "Unknown status.");
-    order.status = req.body.status;
-    if (order.userId) notify(order.userId, `Order ${order.id}`, `Status is now ${order.status}.`);
+  const now = new Date().toISOString();
+
+  if (req.body.courier !== undefined) {
+    order.courier = String(req.body.courier || "").trim().slice(0, 80);
+  }
+  if (req.body.trackingNo !== undefined) {
+    order.trackingNo = String(req.body.trackingNo || "").trim().slice(0, 80);
   }
   if (req.body.deliveryNote !== undefined) {
     order.deliveryNote = String(req.body.deliveryNote || "").trim().slice(0, 240);
   }
+  if (req.body.codCollected !== undefined) {
+    order.codCollected = Boolean(req.body.codCollected);
+  }
+
+  let statusChanged = false;
+  if (req.body.status !== undefined && req.body.status !== order.status) {
+    if (!allowed.includes(req.body.status)) return fail(res, 400, "Unknown status.");
+    const prev = order.status;
+    const next = req.body.status;
+    if (prev !== "cancelled" && next === "cancelled") {
+      adjustOrderStock(order, +1);
+    } else if (prev === "cancelled" && next !== "cancelled") {
+      adjustOrderStock(order, -1);
+    }
+    order.status = next;
+    statusChanged = true;
+    order[`${next}At`] = now;
+    if (next === "delivered" && (order.paymentMethod === "cod" || !order.paymentMethod)) {
+      order.codCollected = true;
+    }
+    order.statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+    order.statusHistory.push({
+      status: next,
+      at: now,
+      by: req.user?.name || req.user?.email || "staff",
+      note: order.trackingNo ? [order.courier, order.trackingNo].filter(Boolean).join(" · ") : undefined,
+    });
+    if (order.userId) {
+      notify(order.userId, `Order ${order.id} · ${next}`, orderStatusMessage(order));
+    }
+  }
+
   await store.save();
-  res.json({ order });
-});
+
+  let smsResult = null;
+  if (statusChanged && req.body.notifySms && order.phone) {
+    try {
+      const fromPhone = String(db.settings?.smsSenderPhone || "").trim();
+      smsResult = await sms.sendSms({ phone: order.phone, message: orderStatusMessage(order), fromPhone });
+      order.lastSmsAt = now;
+      await store.save();
+    } catch {
+      /* do not fail the status update if SMS fails */
+    }
+  }
+
+  res.json({ order, sms: smsResult });
+}));
+
+app.post("/api/admin/orders/:id/sms", requireAdmin, handle(async (req, res) => {
+  const order = db.orders.find((entry) => entry.id === req.params.id);
+  if (!order) return fail(res, 404, "Order not found.");
+  const phone = String((req.body && req.body.phone) || order.phone || "").trim();
+  if (!phone) return fail(res, 400, "This order has no phone number.");
+  const message = String((req.body && req.body.message) || orderStatusMessage(order)).trim().slice(0, 320);
+  const fromPhone = String(db.settings?.smsSenderPhone || "").trim();
+  const result = await sms.sendSms({ phone, message, fromPhone });
+  order.lastSmsAt = new Date().toISOString();
+  await store.save();
+  res.json({ ...result, order });
+}));
 
 app.get("/api/admin/users", requireSuperAdmin, async (req, res) => {
   res.json({
