@@ -3,7 +3,7 @@ import { api } from "../api";
 import { money, prettyDateTime } from "../format";
 import { printInvoiceElement } from "./printInvoice";
 import PrinterSetupHelp from "../pages/admin/PrinterSetupHelp";
-import { invoicePaperFromJob, loadPrinterSettings } from "../pages/admin/printerSettings";
+import { DEFAULT_PRINTER, invoicePaperFromJob, loadPrinterSettings } from "../pages/admin/printerSettings";
 
 const INVOICE_PRESETS = [
   { id: "a4", label: "A4 (210×297 mm)", kind: "sheet", w: 210, h: 297 },
@@ -45,12 +45,12 @@ export default function InvoicePanel({
   const [smsBusy, setSmsBusy] = useState(false);
   const [smsError, setSmsError] = useState("");
   const [smsNotice, setSmsNotice] = useState("");
-  const [presetId, setPresetId] = useState(() => localStorage.getItem("sa-invoice-preset") || "a4");
+  const [presetId, setPresetId] = useState("shop");
   const [senderPhone, setSenderPhone] = useState("");
 
   const [customWidth, setCustomWidth] = useState(() => localStorage.getItem("sa-invoice-custom-width") || "58");
   const [topGap, setTopGap] = useState(() => localStorage.getItem("sa-invoice-gap") || "3");
-  const [shopJob, setShopJob] = useState(null);
+  const [shopJob, setShopJob] = useState(DEFAULT_PRINTER.invoice);
   const shopPaper = invoicePaperFromJob(shopJob);
   const preset = presetId === "shop" && shopPaper ? shopPaper : resolveInvoicePreset(presetId, customWidth);
   const printGap = preset.id === "shop" ? preset.topGap : topGap;
@@ -67,7 +67,6 @@ export default function InvoicePanel({
     loadPrinterSettings()
       .then((printer) => {
         setShopJob(printer.invoice);
-        setPresetId((current) => (current === "a4" || current === "a5" || current === "letter" ? current : "shop"));
       })
       .catch(() => {});
   }, []);
@@ -83,10 +82,6 @@ export default function InvoicePanel({
       .then((data) => setSenderPhone(data.settings?.smsSenderPhone || ""))
       .catch(() => setSenderPhone(""));
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem("sa-invoice-preset", presetId);
-  }, [presetId]);
 
   if (!sale) return null;
 
