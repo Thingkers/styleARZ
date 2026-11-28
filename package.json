@@ -20,8 +20,7 @@
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "mysql2": "^3.24.6",
-    "qrcode": "^1.5.4",
-    "qz-tray": "^2.2.5"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { money, prettyDateTime } from "../format";
 import { printInvoiceElement } from "./printInvoice";
-import { buildReceiptBytes } from "./receiptBytes";
-import { DEFAULT_QZ_PRINTER, QZ_DOWNLOAD_URL, findQzPrinter, printRawBytes } from "./qzPrint";
 import PrinterSetupHelp from "../pages/admin/PrinterSetupHelp";
 import { DEFAULT_PRINTER, invoicePaperFromJob, loadPrinterSettings } from "../pages/admin/printerSettings";
 
@@ -50,10 +48,6 @@ export default function InvoicePanel({
   const [smsNotice, setSmsNotice] = useState("");
   const [presetId, setPresetId] = useState("shop");
   const [senderPhone, setSenderPhone] = useState("");
-  const [qzPrinterName, setQzPrinterName] = useState(() => localStorage.getItem("sa-qz-printer") || DEFAULT_QZ_PRINTER);
-  const [directBusy, setDirectBusy] = useState(false);
-  const [directError, setDirectError] = useState("");
-  const [directNotice, setDirectNotice] = useState("");
 
   const [customWidth, setCustomWidth] = useState(() => localStorage.getItem("sa-invoice-custom-width") || "58");
   const [topGap, setTopGap] = useState(() => localStorage.getItem("sa-invoice-gap") || "3");
@@ -69,10 +63,6 @@ export default function InvoicePanel({
   useEffect(() => {
     localStorage.setItem("sa-invoice-gap", String(topGap));
   }, [topGap]);
-
-  useEffect(() => {
-    localStorage.setItem("sa-qz-printer", String(qzPrinterName));
-  }, [qzPrinterName]);
 
   useEffect(() => {
     loadPrinterSettings()
@@ -100,22 +90,6 @@ export default function InvoicePanel({
     const source = invoiceRef.current || document.getElementById("pos-invoice-print");
     if (!source) return;
     printInvoiceElement(source, preset, sale.receiptNo || sale.id || "Invoice", printGap);
-  }
-
-  /** Raw ESC/POS straight to the Windows printer through QZ Tray. Skips the browser print dialog. */
-  async function printDirect() {
-    setDirectBusy(true);
-    setDirectError("");
-    setDirectNotice("");
-    try {
-      const printerName = await findQzPrinter(qzPrinterName.trim() || DEFAULT_QZ_PRINTER);
-      await printRawBytes(printerName, buildReceiptBytes(sale, preset.w || 56));
-      setDirectNotice(`Sent to ${printerName}.`);
-    } catch (err) {
-      setDirectError(err?.message || `Could not print. Install QZ Tray from ${QZ_DOWNLOAD_URL}.`);
-    } finally {
-      setDirectBusy(false);
-    }
   }
 
   const canSms = Boolean(sale.id) && !String(sale.id).startsWith("offline_");
@@ -203,24 +177,8 @@ export default function InvoicePanel({
               />
             </label>
           )}
-          {preset.kind === "thermal" && (
-            <label className="pos-invoice-preset">
-              Windows printer (QZ)
-              <input
-                type="text"
-                value={qzPrinterName}
-                onChange={(event) => setQzPrinterName(event.target.value)}
-                placeholder={DEFAULT_QZ_PRINTER}
-              />
-            </label>
-          )}
-          {preset.kind === "thermal" && (
-            <button className="btn solid pos-tap" type="button" onClick={printDirect} disabled={directBusy}>
-              {directBusy ? "Sending…" : "Print receipt (direct)"}
-            </button>
-          )}
-          <button className="btn line light pos-tap" type="button" onClick={printInvoice}>
-            Print invoice (browser)
+          <button className="btn solid pos-tap" type="button" onClick={printInvoice}>
+            Print invoice
           </button>
           {onClose && (
             <button className="btn line light pos-tap" type="button" onClick={onClose}>
@@ -237,8 +195,6 @@ export default function InvoicePanel({
             ? " · prints as one page the length of the receipt"
             : " · sheet — long invoices continue onto extra pages with the item header repeated"}
         </p>
-        {directError && <p role="alert" style={{ color: "#b00020" }}>{directError}</p>}
-        {directNotice && <p className="muted">{directNotice}</p>}
         <PrinterSetupHelp preset={preset} kind="invoice" />
       </div>
 
