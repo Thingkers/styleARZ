@@ -6,6 +6,7 @@ import HomeCasualsShowcase from "../components/HomeCasualsShowcase";
 import { FEATURED_CATEGORIES } from "../components/CategoryIcons";
 import HeroOfferSlides from "../components/HeroOfferSlides";
 import HeroWinterStrip from "../components/HeroWinterStrip";
+import HeroNewArrivalsStrip from "../components/HeroNewArrivalsStrip";
 import { WINTER_COLLECTION } from "../home/features";
 
 export default function Home() {
@@ -102,7 +103,10 @@ export default function Home() {
           </div>
           <div className={`hero-split ${hasOfferDeck ? "hero-split-offers" : ""}`}>
             {hasOfferDeck ? <HeroOfferSlides deck={deck} /> : null}
-            <HeroWinterStrip />
+            <div className="hero-right-stack">
+              <HeroNewArrivalsStrip products={products} />
+              <HeroWinterStrip />
+            </div>
           </div>
         </div>
       </section>

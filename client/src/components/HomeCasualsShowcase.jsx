@@ -390,25 +390,6 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
 
       {!error && products.length > 0 && (
         <div className="home-casuals-bar">
-          {filterOptions.length > 1 ? (
-            <div className="home-casuals-filters" role="tablist" aria-label="Filter collection">
-              {filterOptions.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === opt.id}
-                  className={`chip${filter === opt.id ? " is-active" : ""}`}
-                  onClick={() => setFilter(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div />
-          )}
-
           {totalPages > 1 && (
             <nav className="home-pagination home-pagination-top" aria-label="Collection pages">
               <button
@@ -447,6 +428,23 @@ export default function HomeCasualsShowcase({ products, loading, error }) {
                 Next →
               </button>
             </nav>
+          )}
+
+          {filterOptions.length > 1 && (
+            <div className="home-casuals-filters" role="tablist" aria-label="Filter collection">
+              {filterOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === opt.id}
+                  className={`chip${filter === opt.id ? " is-active" : ""}`}
+                  onClick={() => setFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}
