@@ -10826,3 +10826,40 @@ label.inv-photo-frame:hover {
   height: auto;
 }
 
+/* Small screens: hide Grand Opening & other hero parts, show only New Arrivals · Shop Online */
+@media (max-width: 760px) {
+  .home .hero {
+    min-height: 0;
+  }
+
+  .home .hero-rail,
+  .home .hero-copy,
+  .home .hero-offer-deck,
+  .home .hero-winter-strip {
+    display: none !important;
+  }
+
+  .home .hero-layout,
+  .home .hero-layout-offers {
+    min-height: 0;
+    padding: 0.85rem var(--gutter);
+    display: block;
+  }
+
+  .home .hero-split,
+  .home .hero-split-offers {
+    display: block;
+    width: 100%;
+  }
+
+  .home .hero-right-stack {
+    display: block;
+    height: auto;
+  }
+
+  .home .hero-arrivals-strip {
+    width: 100%;
+  }
+}
+
+
