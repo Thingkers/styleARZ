@@ -17,11 +17,9 @@ export default function QuickSizePicker({ value = "", onChange, theme = "light" 
         <span>Size</span>
         {current ? (
           <button type="button" className="ql-size-clear" onClick={() => onChange("")}>
-            Selected: <strong>{current}</strong> ×
+            {current} ×
           </button>
-        ) : (
-          <em className="muted">Pick any option or type below</em>
-        )}
+        ) : null}
       </div>
 
       {QUICK_SIZE_GROUPS.map((group) => (
@@ -43,12 +41,12 @@ export default function QuickSizePicker({ value = "", onChange, theme = "light" 
       ))}
 
       <label className="ql-size-custom">
-        <span>Custom size <em className="muted">(always open — type any size)</em></span>
+        <span>Custom size</span>
         <input
           type="text"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="e.g. 29, 36B, 4-5Y, 15.5, 5XL, Free…"
+          placeholder="Type a size"
           maxLength={20}
         />
       </label>
