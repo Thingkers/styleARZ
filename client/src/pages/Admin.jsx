@@ -18,6 +18,7 @@ import PosSales from "./admin/PosSales";
 import Settings from "./admin/Settings";
 import PrinterRolls from "./admin/PrinterRolls";
 import ProductDetails from "./admin/ProductDetails";
+import IncomeExpense from "./admin/IncomeExpense";
 import { printPackingSlip } from "./admin/printPackingSlip";
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
@@ -72,10 +73,14 @@ const ADMIN_SECTIONS = [
   {
     id: "sales",
     label: "Sales",
-    match: (path) => path.startsWith("/admin/pos-sales") || path.startsWith("/admin/orders"),
+    match: (path) =>
+      path.startsWith("/admin/pos-sales") ||
+      path.startsWith("/admin/orders") ||
+      path.startsWith("/admin/expenses"),
     links: [
       { to: "/admin/pos-sales", label: "POS sales", hint: "Receipts & deletes" },
       { to: "/admin/orders", label: "Orders", hint: "Online checkout" },
+      { to: "/admin/expenses", label: "Income & Expenses", hint: "Expenses & P&L" },
     ],
   },
   {
@@ -235,6 +240,7 @@ function AdminShell() {
             <Route path="barcodes" element={<Barcodes />} />
             <Route path="printer" element={<PrinterRolls />} />
             <Route path="pos-sales" element={<PosSales />} />
+            <Route path="expenses" element={<IncomeExpense />} />
             <Route path="products" element={<Products />} />
             <Route path="product-details" element={<ProductDetails />} />
             <Route path="orders" element={<Orders />} />
@@ -416,6 +422,10 @@ function Overview() {
         <Link to="/admin/pos-sales" className="admin-quick-card">
           <strong>POS sales</strong>
           <span>Receipts and invoices</span>
+        </Link>
+        <Link to="/admin/expenses" className="admin-quick-card">
+          <strong>Income &amp; Expenses</strong>
+          <span>Shop bills &amp; Net Profit</span>
         </Link>
         <Link to="/admin/home-products" className="admin-quick-card">
           <strong>Home products</strong>

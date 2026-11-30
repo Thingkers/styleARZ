@@ -104,6 +104,8 @@ async function loadAll(connection) {
     offerCampaigns: [],
     offerCustomers: [],
     smsBroadcasts: [],
+    shopExpenses: [],
+    expenseCategories: [],
     settings: { smsSenderPhone: "" },
     orders: [],
     wardrobe: [],
@@ -126,6 +128,12 @@ async function loadAll(connection) {
     if (row.meta_key === "inventorySeq") db.inventorySeq = Number(value) || 1000;
     if (row.meta_key === "smsBroadcasts" && Array.isArray(value)) {
       db.smsBroadcasts = value;
+    }
+    if (row.meta_key === "shopExpenses" && Array.isArray(value)) {
+      db.shopExpenses = value;
+    }
+    if (row.meta_key === "expenseCategories" && Array.isArray(value)) {
+      db.expenseCategories = value;
     }
     if (row.meta_key === "settings" && value && typeof value === "object") {
       db.settings = {
@@ -442,6 +450,8 @@ function metaRows(db) {
       }),
     ],
     ["smsBroadcasts", JSON.stringify(Array.isArray(db.smsBroadcasts) ? db.smsBroadcasts.slice(0, 100) : [])],
+    ["shopExpenses", JSON.stringify(Array.isArray(db.shopExpenses) ? db.shopExpenses : [])],
+    ["expenseCategories", JSON.stringify(Array.isArray(db.expenseCategories) ? db.expenseCategories : [])],
   ];
 }
 

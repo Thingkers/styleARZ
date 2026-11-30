@@ -14,6 +14,7 @@ const sms = require("./sms");
 const broadcast = require("./broadcast");
 const barcode = require("./barcode");
 const offers = require("./offers");
+const expenses = require("./expenses");
 const roles = require("./roles");
 const { normalizePrinter } = require("./printerSettings");
 const { productMatchesCategory, categoriesMatch } = require("./categoryMatch");
@@ -1632,6 +1633,73 @@ app.post("/api/pos/sales/sync", requireAdmin, handle(async (req, res) => {
   const result = pos.syncSales(db, req.body && req.body.sales, req.user, { force: req.body.force === true });
   await store.save();
   res.json(result);
+}));
+
+/* ---- Income, Expense & Profit/Loss Management ---- */
+app.get("/api/admin/expenses/categories", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  res.json({
+    categories: expenses.listCategories(db),
+    paymentMethods: expenses.PAYMENT_METHODS,
+  });
+}));
+
+app.post("/api/admin/expenses/categories", requireAdmin, handle(async (req, res) => {
+  const result = expenses.addCategory(db, req.body && req.body.name);
+  await store.save();
+  res.status(result.created ? 201 : 200).json(result);
+}));
+
+app.delete("/api/admin/expenses/categories", requireAdmin, handle(async (req, res) => {
+  const result = expenses.deleteCategory(db, req.body && req.body.name);
+  await store.save();
+  res.json(result);
+}));
+
+app.get("/api/admin/expenses", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  const data = expenses.listExpenses(db, req.query || {});
+  res.json({
+    ...data,
+    categories: expenses.listCategories(db),
+    paymentMethods: expenses.PAYMENT_METHODS,
+  });
+}));
+
+app.post("/api/admin/expenses", requireAdmin, handle(async (req, res) => {
+  const expense = expenses.createExpense(db, req.body || {}, req.user, uploadsDir);
+  await store.save();
+  res.status(201).json({
+    expense,
+    categories: expenses.listCategories(db),
+  });
+}));
+
+app.patch("/api/admin/expenses/:id", requireAdmin, handle(async (req, res) => {
+  const expense = expenses.updateExpense(db, req.params.id, req.body || {}, req.user, uploadsDir);
+  await store.save();
+  res.json({
+    expense,
+    categories: expenses.listCategories(db),
+  });
+}));
+
+app.delete("/api/admin/expenses/:id", requireAdmin, handle(async (req, res) => {
+  const removed = expenses.deleteExpense(db, req.params.id, uploadsDir);
+  await store.save();
+  res.json({
+    removed,
+    categories: expenses.listCategories(db),
+  });
+}));
+
+app.get("/api/admin/finance/pnl", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  const report = expenses.buildProfitLossReport(db, req.query || {});
+  res.json(report);
 }));
 
 app.use("/api", async (req, res) => {
