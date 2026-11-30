@@ -1571,6 +1571,10 @@ app.post("/api/pos/sales", requireAdmin, handle(async (req, res) => {
 app.get("/api/pos/sales", requireAdmin, handle(async (req, res) => {
   const sales = pos.listSales(db, {
     since: req.query.since,
+    from: req.query.from,
+    to: req.query.to,
+    paymentMethod: req.query.paymentMethod,
+    source: req.query.source,
     sessionId: req.query.sessionId,
     limit: req.query.limit,
   });

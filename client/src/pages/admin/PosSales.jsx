@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money, prettyDateTime } from "../../format";
@@ -6,31 +6,80 @@ import { Empty, Loading } from "../../components/ui";
 import InvoicePanel from "../../pos/InvoicePanel";
 import { variantText } from "./inventoryUtils";
 
-const LIMIT = 200;
+const LIMIT = 500;
 const METHODS = ["all", "cash", "card", "mobile", "other"];
 
+function toYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function saleLocalYmd(iso) {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return toYmd(dt);
+}
+
+function rangeForDatePreset(preset) {
+  const now = new Date();
+  const today = toYmd(now);
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "yesterday") {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    const ymd = toYmd(y);
+    return { from: ymd, to: ymd };
+  }
+  if (preset === "last7") {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    return { from: toYmd(start), to: today };
+  }
+  if (preset === "month") {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { from: toYmd(start), to: today };
+  }
+  if (preset === "last30") {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 29);
+    return { from: toYmd(start), to: today };
+  }
+  return { from: "", to: "" };
+}
+
 function unitCount(sale) {
-  return sale.items.reduce((sum, line) => sum + line.qty, 0);
+  return (sale.items || []).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
 }
 
 export default function PosSales() {
   const [sales, setSales] = useState(null);
   const [error, setError] = useState("");
-  const [method, setMethod] = useState("all");
   const [refreshing, setRefreshing] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [deletingId, setDeletingId] = useState("");
 
-  function load() {
+  // Filters
+  const [datePreset, setDatePreset] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [method, setMethod] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [discountFilter, setDiscountFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
+  const [query, setQuery] = useState("");
+
+  const load = useCallback(() => {
     setRefreshing(true);
     api(`/api/pos/sales?limit=${LIMIT}`)
       .then((data) => {
-        setSales(data.sales);
+        setSales(data.sales || []);
         setError("");
       })
       .catch((err) => setError(err.message))
       .finally(() => setRefreshing(false));
-  }
+  }, []);
 
   async function deleteSale(sale) {
     const label = sale.receiptNo || sale.id;
@@ -53,20 +102,83 @@ export default function PosSales() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
-  const shown = useMemo(
-    () => (sales || []).filter((sale) => method === "all" || sale.paymentMethod === method),
-    [sales, method]
+  function applyDatePreset(preset) {
+    setDatePreset(preset);
+    const next = rangeForDatePreset(preset);
+    setFromDate(next.from);
+    setToDate(next.to);
+  }
+
+  function clearAllFilters() {
+    setDatePreset("all");
+    setFromDate("");
+    setToDate("");
+    setMethod("all");
+    setSourceFilter("all");
+    setDiscountFilter("all");
+    setSortBy("newest");
+    setQuery("");
+  }
+
+  const hasActiveFilters = Boolean(
+    fromDate || toDate || method !== "all" || sourceFilter !== "all" || discountFilter !== "all" || query.trim()
   );
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = (sales || []).filter((sale) => {
+      if (method !== "all" && String(sale.paymentMethod || "").toLowerCase() !== method) return false;
+
+      if (sourceFilter === "offline" && sale.source !== "offline") return false;
+      if (sourceFilter === "online" && sale.source === "offline") return false;
+
+      if (discountFilter === "discounted" && !(Number(sale.discount) > 0)) return false;
+      if (discountFilter === "none" && Number(sale.discount) > 0) return false;
+
+      if (fromDate || toDate) {
+        const ymd = saleLocalYmd(sale.createdAt);
+        if (!ymd) return false;
+        if (fromDate && ymd < fromDate) return false;
+        if (toDate && ymd > toDate) return false;
+      }
+
+      if (q) {
+        const hay = [
+          sale.receiptNo,
+          sale.id,
+          sale.customerPhone,
+          sale.note,
+          sale.paymentMethod,
+          ...(sale.items || []).map((l) => `${l.name || ""} ${l.sku || ""} ${l.barcode || ""}`),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+
+    return filtered.sort((a, b) => {
+      const ta = Date.parse(a.createdAt) || 0;
+      const tb = Date.parse(b.createdAt) || 0;
+      if (sortBy === "oldest") return ta - tb;
+      if (sortBy === "highest") return (Number(b.total) || 0) - (Number(a.total) || 0);
+      if (sortBy === "lowest") return (Number(a.total) || 0) - (Number(b.total) || 0);
+      return tb - ta; // newest first (default)
+    });
+  }, [sales, method, sourceFilter, discountFilter, fromDate, toDate, query, sortBy]);
 
   if (!sales) return error ? <p className="error">{error}</p> : <Loading />;
 
-  const today = new Date().toDateString();
-  const revenue = shown.reduce((sum, sale) => sum + sale.total, 0);
-  const todayRevenue = shown
-    .filter((sale) => new Date(sale.createdAt).toDateString() === today)
-    .reduce((sum, sale) => sum + sale.total, 0);
+  const today = toYmd(new Date());
+  const revenue = shown.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+  const todayRevenue = (sales || [])
+    .filter((sale) => saleLocalYmd(sale.createdAt) === today)
+    .reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
   const units = shown.reduce((sum, sale) => sum + unitCount(sale), 0);
 
   return (
@@ -94,6 +206,88 @@ export default function PosSales() {
         </article>
       </div>
 
+      {/* Date Presets + Date Range + Search & Sort Filters */}
+      <section className="fin-toolbar pos-sales-filters">
+        <div className="fin-presets" role="group" aria-label="Date presets">
+          {[
+            ["all", "All dates"],
+            ["today", "Today"],
+            ["yesterday", "Yesterday"],
+            ["last7", "Last 7 days"],
+            ["month", "This month"],
+            ["last30", "Last 30 days"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`chip${datePreset === id ? " is-active" : ""}`}
+              onClick={() => applyDatePreset(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="pos-sales-filter-grid">
+          <label>
+            <span>From date</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(event) => {
+                setDatePreset("custom");
+                setFromDate(event.target.value);
+              }}
+            />
+          </label>
+          <label>
+            <span>To date</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(event) => {
+                setDatePreset("custom");
+                setToDate(event.target.value);
+              }}
+            />
+          </label>
+          <label>
+            <span>Source</span>
+            <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
+              <option value="all">All sources</option>
+              <option value="online">Live counter</option>
+              <option value="offline">Offline synced</option>
+            </select>
+          </label>
+          <label>
+            <span>Discount</span>
+            <select value={discountFilter} onChange={(event) => setDiscountFilter(event.target.value)}>
+              <option value="all">All sales</option>
+              <option value="discounted">With discount</option>
+              <option value="none">No discount</option>
+            </select>
+          </label>
+          <label>
+            <span>Sort by</span>
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="newest">Most recent first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="highest">Highest amount</option>
+              <option value="lowest">Lowest amount</option>
+            </select>
+          </label>
+          <label className="pos-sales-search">
+            <span>Search</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Receipt #, phone, product, note…"
+            />
+          </label>
+        </div>
+      </section>
+
       <div className="inv-toolbar">
         <div className="pills" role="group" aria-label="Payment method">
           {METHODS.map((entry) => (
@@ -108,6 +302,11 @@ export default function PosSales() {
             </button>
           ))}
         </div>
+        {hasActiveFilters && (
+          <button type="button" className="btn line" onClick={clearAllFilters}>
+            Clear filters
+          </button>
+        )}
         <button type="button" className="btn line" onClick={load} disabled={refreshing}>
           {refreshing ? "Refreshing…" : "Refresh"}
         </button>
@@ -121,8 +320,12 @@ export default function PosSales() {
 
       {shown.length === 0 ? (
         <Empty
-          title={sales.length ? "No sales with that payment method" : "No POS sales yet"}
-          text="Sales rung up at the shop counter appear here, including ones synced after working offline."
+          title={sales.length ? "No POS sales match your filters" : "No POS sales yet"}
+          text={
+            sales.length
+              ? "Try widening the date range or clearing filters."
+              : "Sales rung up at the shop counter appear here, including ones synced after working offline."
+          }
         />
       ) : (
         <ul className="sales-list">
@@ -145,7 +348,7 @@ export default function PosSales() {
                   </summary>
                   <div className="sales-detail">
                     <ul className="mini-lines">
-                      {sale.items.map((line, index) => {
+                      {(sale.items || []).map((line, index) => {
                         const variant = variantText(line);
                         return (
                           <li key={`${line.itemId}-${index}`}>

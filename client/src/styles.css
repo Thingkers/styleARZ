@@ -11767,6 +11767,35 @@ label.inv-photo-frame:hover {
   margin-top: 0.15rem;
 }
 
+.pos-sales-filters {
+  margin: 1rem 0 0.85rem;
+}
+
+.pos-sales-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.pos-sales-filter-grid label {
+  display: grid;
+  gap: 0.22rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pos-sales-filter-grid input,
+.pos-sales-filter-grid select {
+  font-size: 0.86rem;
+}
+
+@media (max-width: 760px) {
+  .pos-sales-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1200px) {
   .fin-kpi-6,
   .fin-kpi-grid {

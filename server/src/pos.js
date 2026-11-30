@@ -452,8 +452,43 @@ function listSales(db, options = {}) {
     if (Number.isNaN(time)) throw httpError(400, "since must be an ISO date.");
     sales = sales.filter((sale) => new Date(sale.createdAt).getTime() > time);
   }
+  if (options.from) {
+    const fromTime = Date.parse(`${String(options.from).slice(0, 10)}T00:00:00.000Z`);
+    if (!Number.isNaN(fromTime)) {
+      sales = sales.filter((sale) => {
+        const t = Date.parse(sale.createdAt);
+        return !Number.isNaN(t) && t >= fromTime;
+      });
+    }
+  }
+  if (options.to) {
+    const toTime = Date.parse(`${String(options.to).slice(0, 10)}T23:59:59.999Z`);
+    if (!Number.isNaN(toTime)) {
+      sales = sales.filter((sale) => {
+        const t = Date.parse(sale.createdAt);
+        return !Number.isNaN(t) && t <= toTime;
+      });
+    }
+  }
+  if (options.paymentMethod && options.paymentMethod !== "all") {
+    const pm = String(options.paymentMethod).toLowerCase();
+    sales = sales.filter((sale) => String(sale.paymentMethod || "").toLowerCase() === pm);
+  }
+  if (options.source && options.source !== "all") {
+    const src = String(options.source).toLowerCase();
+    sales = sales.filter((sale) => (sale.source || "online").toLowerCase() === src);
+  }
   if (options.sessionId) sales = sales.filter((sale) => sale.sessionId === options.sessionId);
-  const limit = Math.min(500, Math.max(1, Number(options.limit) || 100));
+
+  // Always sort most recent sale first
+  sales.sort((a, b) => {
+    const ta = Date.parse(a.createdAt) || 0;
+    const tb = Date.parse(b.createdAt) || 0;
+    if (tb !== ta) return tb - ta;
+    return String(b.id || "").localeCompare(String(a.id || ""));
+  });
+
+  const limit = Math.min(1000, Math.max(1, Number(options.limit) || 200));
   return sales.slice(0, limit);
 }
 
