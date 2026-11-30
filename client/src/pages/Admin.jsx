@@ -459,7 +459,7 @@ function Overview() {
         <a href={ACCOUNTING_URL} className="admin-quick-card">
           <strong>Accounting</strong>
           <span>Accounts, Ledger &amp; P&amp;L</span>
-        </Link>
+        </a>
         <Link to="/admin/home-products" className="admin-quick-card">
           <strong>Home products</strong>
           <span>Display merchandising</span>
