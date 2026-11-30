@@ -5,6 +5,14 @@ import { Loading, Modal } from "../../components/ui";
 import { printPnlReport } from "./printPnlReport";
 
 const DEFAULT_METHODS = ["Cash", "Bank", "bKash", "Nagad", "Card", "Other"];
+const DEFAULT_INCOME_CATS = [
+  "Alteration & Tailoring",
+  "Delivery Fee Income",
+  "Supplier Rebate",
+  "Gift Wrapping",
+  "Owner Capital Deposit",
+  "Other Income",
+];
 
 function todayYmd() {
   const now = new Date();
@@ -23,9 +31,7 @@ function rangeForPreset(preset) {
     const d = String(dt.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   };
-  if (preset === "daily") {
-    return { from: end, to: end, groupBy: "daily" };
-  }
+  if (preset === "daily") return { from: end, to: end, groupBy: "daily" };
   if (preset === "weekly") {
     const start = new Date(today);
     start.setDate(start.getDate() - 6);
@@ -54,12 +60,38 @@ function emptyExpenseForm(defaultCategory = "Shop Rent") {
     amount: "",
     expenseDate: todayYmd(),
     paymentMethod: "Cash",
+    accountId: "acc_cash",
     description: "",
     receiptDataUrl: "",
     receiptName: "",
     existingReceiptUrl: "",
     existingReceiptName: "",
     removeReceipt: false,
+  };
+}
+
+function emptyIncomeForm() {
+  return {
+    title: "",
+    category: "Alteration & Tailoring",
+    amount: "",
+    incomeDate: todayYmd(),
+    paymentMethod: "Cash",
+    accountId: "acc_cash",
+    isCapital: false,
+    reference: "",
+    description: "",
+  };
+}
+
+function emptyTransferForm() {
+  return {
+    fromAccountId: "acc_cash",
+    toAccountId: "acc_bank",
+    amount: "",
+    transferDate: todayYmd(),
+    reference: "",
+    note: "",
   };
 }
 
@@ -72,9 +104,34 @@ function readFileAsDataUrl(file) {
   });
 }
 
+function exportLedgerCsv(entries, filename) {
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = ["Date", "Type", "Title", "Category", "Account", "Reference", "Money In (Credit)", "Money Out (Debit)", "Running Balance", "Details"];
+  const rows = entries.map((e) => [
+    e.date,
+    e.typeLabel,
+    e.title,
+    e.category,
+    e.accountName,
+    e.reference,
+    e.credit || 0,
+    e.debit || 0,
+    e.runningBalance ?? "",
+    e.detail || "",
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(esc).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function IncomeExpense() {
   const initialRange = useMemo(() => rangeForPreset("monthly"), []);
-  const [tab, setTab] = useState("pnl"); // "pnl" | "history" | "categories"
+  const [tab, setTab] = useState("pnl"); // "pnl" | "accounts" | "ledger" | "expenses" | "income" | "categories"
 
   // Shared P&L period & filters
   const [preset, setPreset] = useState("monthly");
@@ -90,23 +147,54 @@ export default function IncomeExpense() {
   const [histMethod, setHistMethod] = useState("all");
   const [histQuery, setHistQuery] = useState("");
 
+  // General Ledger filters
+  const [ledFrom, setLedFrom] = useState(initialRange.from);
+  const [ledTo, setLedTo] = useState(initialRange.to);
+  const [ledAccount, setLedAccount] = useState("all");
+  const [ledType, setLedType] = useState("all");
+  const [ledQuery, setLedQuery] = useState("");
+
   // Data
   const [report, setReport] = useState(null);
+  const [accountsData, setAccountsData] = useState({
+    accounts: [],
+    totalCashAndBank: 0,
+    inventoryValuation: { units: 0, costValue: 0, retailValue: 0 },
+    totalAssets: 0,
+    transfers: [],
+  });
+  const [ledgerData, setLedgerData] = useState({ entries: [], totalCredit: 0, totalDebit: 0, netFlow: 0, count: 0 });
   const [expensesData, setExpensesData] = useState({ expenses: [], totalAmount: 0, count: 0 });
+  const [incomesData, setIncomesData] = useState({ incomes: [], totalAmount: 0, count: 0, categories: DEFAULT_INCOME_CATS });
   const [categories, setCategories] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState(DEFAULT_METHODS);
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Add / Edit Expense Modal
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(() => emptyExpenseForm());
+  // Expense Modal
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState(null);
+  const [expenseForm, setExpenseForm] = useState(() => emptyExpenseForm());
   const [addingInlineCat, setAddingInlineCat] = useState(false);
   const [inlineCatName, setInlineCatName] = useState("");
   const [newCategoryName, setNewCategoryName] = useState("");
+
+  // Other Income Modal
+  const [incomeModalOpen, setIncomeModalOpen] = useState(false);
+  const [editingIncomeId, setEditingIncomeId] = useState(null);
+  const [incomeForm, setIncomeForm] = useState(() => emptyIncomeForm());
+
+  // Transfer Modal
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferForm, setTransferForm] = useState(() => emptyTransferForm());
+
+  // New Account / Opening Balance
+  const [newAccountForm, setNewAccountForm] = useState({ name: "", type: "bank", openingBalance: "" });
+  const [editingOpeningId, setEditingOpeningId] = useState(null);
+  const [openingDraft, setOpeningDraft] = useState("");
 
   const loadPnl = useCallback(async () => {
     const qs = new URLSearchParams({
@@ -119,6 +207,22 @@ export default function IncomeExpense() {
     const data = await api(`/api/admin/finance/pnl?${qs.toString()}`);
     setReport(data);
   }, [preset, from, to, groupBy, channel]);
+
+  const loadAccounts = useCallback(async () => {
+    const data = await api("/api/admin/finance/accounts");
+    setAccountsData(data);
+  }, []);
+
+  const loadLedger = useCallback(async () => {
+    const qs = new URLSearchParams();
+    if (ledFrom) qs.set("from", ledFrom);
+    if (ledTo) qs.set("to", ledTo);
+    if (ledAccount && ledAccount !== "all") qs.set("accountId", ledAccount);
+    if (ledType && ledType !== "all") qs.set("type", ledType);
+    if (ledQuery.trim()) qs.set("q", ledQuery.trim());
+    const data = await api(`/api/admin/finance/ledger?${qs.toString()}`);
+    setLedgerData(data);
+  }, [ledFrom, ledTo, ledAccount, ledType, ledQuery]);
 
   const loadExpenses = useCallback(async () => {
     const qs = new URLSearchParams();
@@ -139,16 +243,21 @@ export default function IncomeExpense() {
     }
   }, [histFrom, histTo, histCategory, histMethod, histQuery]);
 
+  const loadIncomes = useCallback(async () => {
+    const data = await api("/api/admin/finance/incomes");
+    setIncomesData(data);
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setError("");
     try {
-      await Promise.all([loadPnl(), loadExpenses()]);
+      await Promise.all([loadPnl(), loadAccounts(), loadLedger(), loadExpenses(), loadIncomes()]);
     } catch (err) {
-      setError(err.message || "Could not load financial data.");
+      setError(err.message || "Could not load accounting data.");
     } finally {
       setLoading(false);
     }
-  }, [loadPnl, loadExpenses]);
+  }, [loadPnl, loadAccounts, loadLedger, loadExpenses, loadIncomes]);
 
   useEffect(() => {
     refreshAll();
@@ -162,25 +271,29 @@ export default function IncomeExpense() {
     setGroupBy(next.groupBy);
     setHistFrom(next.from);
     setHistTo(next.to);
+    setLedFrom(next.from);
+    setLedTo(next.to);
   }
 
+  /* ---- Expense Actions ---- */
   function openNewExpense() {
-    setEditingId(null);
-    setForm(emptyExpenseForm(categories[0]?.name || "Shop Rent"));
+    setEditingExpenseId(null);
+    setExpenseForm(emptyExpenseForm(categories[0]?.name || "Shop Rent"));
     setAddingInlineCat(false);
     setInlineCatName("");
     setError("");
-    setModalOpen(true);
+    setExpenseModalOpen(true);
   }
 
   function openEditExpense(exp) {
-    setEditingId(exp.id);
-    setForm({
+    setEditingExpenseId(exp.id);
+    setExpenseForm({
       title: exp.title || "",
       category: exp.category || "Other Expenses",
       amount: String(exp.amount ?? ""),
       expenseDate: exp.expenseDate || todayYmd(),
       paymentMethod: exp.paymentMethod || "Cash",
+      accountId: exp.accountId || "acc_cash",
       description: exp.description || "",
       receiptDataUrl: "",
       receiptName: "",
@@ -191,7 +304,7 @@ export default function IncomeExpense() {
     setAddingInlineCat(false);
     setInlineCatName("");
     setError("");
-    setModalOpen(true);
+    setExpenseModalOpen(true);
   }
 
   async function handleReceiptFile(event) {
@@ -203,7 +316,7 @@ export default function IncomeExpense() {
     }
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      setForm((current) => ({
+      setExpenseForm((current) => ({
         ...current,
         receiptDataUrl: dataUrl,
         receiptName: file.name,
@@ -230,13 +343,13 @@ export default function IncomeExpense() {
       });
       if (Array.isArray(data.categories)) setCategories(data.categories);
       if (selectInForm) {
-        setForm((current) => ({ ...current, category: data.category || clean }));
+        setExpenseForm((current) => ({ ...current, category: data.category || clean }));
         setAddingInlineCat(false);
         setInlineCatName("");
       } else {
         setNewCategoryName("");
       }
-      setNotice(`Category "${data.category || clean}" ready.`);
+      setNotice(`Category "${data.category || clean}" added.`);
     } catch (err) {
       setError(err.message || "Could not add category.");
     } finally {
@@ -269,35 +382,30 @@ export default function IncomeExpense() {
     setNotice("");
     try {
       const payload = {
-        title: form.title.trim(),
-        category: form.category,
-        amount: Number(form.amount),
-        expenseDate: form.expenseDate,
-        paymentMethod: form.paymentMethod,
-        description: form.description.trim(),
+        title: expenseForm.title.trim(),
+        category: expenseForm.category,
+        amount: Number(expenseForm.amount),
+        expenseDate: expenseForm.expenseDate,
+        paymentMethod: expenseForm.paymentMethod,
+        accountId: expenseForm.accountId,
+        description: expenseForm.description.trim(),
       };
-      if (form.receiptDataUrl) {
-        payload.receiptDataUrl = form.receiptDataUrl;
-        payload.receiptName = form.receiptName;
-      } else if (form.removeReceipt) {
+      if (expenseForm.receiptDataUrl) {
+        payload.receiptDataUrl = expenseForm.receiptDataUrl;
+        payload.receiptName = expenseForm.receiptName;
+      } else if (expenseForm.removeReceipt) {
         payload.removeReceipt = true;
       }
 
-      if (editingId) {
-        await api(`/api/admin/expenses/${encodeURIComponent(editingId)}`, {
-          method: "PATCH",
-          body: payload,
-        });
+      if (editingExpenseId) {
+        await api(`/api/admin/expenses/${encodeURIComponent(editingExpenseId)}`, { method: "PATCH", body: payload });
         setNotice(`Updated expense "${payload.title}".`);
       } else {
-        await api("/api/admin/expenses", {
-          method: "POST",
-          body: payload,
-        });
+        await api("/api/admin/expenses", { method: "POST", body: payload });
         setNotice(`Recorded expense "${payload.title}" (${money(payload.amount)}).`);
       }
-      setModalOpen(false);
-      setEditingId(null);
+      setExpenseModalOpen(false);
+      setEditingExpenseId(null);
       await refreshAll();
     } catch (err) {
       setError(err.message || "Could not save expense.");
@@ -322,10 +430,186 @@ export default function IncomeExpense() {
     }
   }
 
+  /* ---- Other Income Actions ---- */
+  function openNewIncome() {
+    setEditingIncomeId(null);
+    setIncomeForm(emptyIncomeForm());
+    setError("");
+    setIncomeModalOpen(true);
+  }
+
+  function openEditIncome(inc) {
+    setEditingIncomeId(inc.id);
+    setIncomeForm({
+      title: inc.title || "",
+      category: inc.category || "Other Income",
+      amount: String(inc.amount ?? ""),
+      incomeDate: inc.incomeDate || todayYmd(),
+      paymentMethod: inc.paymentMethod || "Cash",
+      accountId: inc.accountId || "acc_cash",
+      isCapital: Boolean(inc.isCapital),
+      reference: inc.reference || "",
+      description: inc.description || "",
+    });
+    setError("");
+    setIncomeModalOpen(true);
+  }
+
+  async function submitIncome(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload = {
+        title: incomeForm.title.trim(),
+        category: incomeForm.category,
+        amount: Number(incomeForm.amount),
+        incomeDate: incomeForm.incomeDate,
+        paymentMethod: incomeForm.paymentMethod,
+        accountId: incomeForm.accountId,
+        isCapital: Boolean(incomeForm.isCapital),
+        reference: incomeForm.reference.trim(),
+        description: incomeForm.description.trim(),
+      };
+      if (editingIncomeId) {
+        await api(`/api/admin/finance/incomes/${encodeURIComponent(editingIncomeId)}`, { method: "PATCH", body: payload });
+        setNotice(`Updated income "${payload.title}".`);
+      } else {
+        await api("/api/admin/finance/incomes", { method: "POST", body: payload });
+        setNotice(`Recorded income "${payload.title}" (${money(payload.amount)}).`);
+      }
+      setIncomeModalOpen(false);
+      setEditingIncomeId(null);
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not save income.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteIncome(inc) {
+    if (!window.confirm(`Delete income "${inc.title}" (${money(inc.amount)})?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/finance/incomes/${encodeURIComponent(inc.id)}`, { method: "DELETE" });
+      setNotice(`Deleted "${inc.title}".`);
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not delete income.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* ---- Account & Transfer Actions ---- */
+  async function saveOpeningBalance(accId) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/finance/accounts/${encodeURIComponent(accId)}`, {
+        method: "PATCH",
+        body: { openingBalance: Number(openingDraft) || 0 },
+      });
+      setEditingOpeningId(null);
+      setNotice("Opening balance updated.");
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not update opening balance.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitNewAccount(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/admin/finance/accounts", {
+        method: "POST",
+        body: {
+          name: newAccountForm.name.trim(),
+          type: newAccountForm.type,
+          openingBalance: Number(newAccountForm.openingBalance) || 0,
+        },
+      });
+      setNewAccountForm({ name: "", type: "bank", openingBalance: "" });
+      setNotice("Account added.");
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not add account.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount(acc) {
+    if (!window.confirm(`Delete account "${acc.name}"?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/finance/accounts/${encodeURIComponent(acc.id)}`, { method: "DELETE" });
+      setNotice(`Deleted account "${acc.name}".`);
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not delete account.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitTransfer(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/admin/finance/transfers", {
+        method: "POST",
+        body: {
+          fromAccountId: transferForm.fromAccountId,
+          toAccountId: transferForm.toAccountId,
+          amount: Number(transferForm.amount),
+          transferDate: transferForm.transferDate,
+          reference: transferForm.reference.trim(),
+          note: transferForm.note.trim(),
+        },
+      });
+      setTransferModalOpen(false);
+      setTransferForm(emptyTransferForm());
+      setNotice("Account transfer recorded.");
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not record transfer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteTransfer(tr) {
+    if (!window.confirm(`Delete transfer of ${money(tr.amount)} (${tr.fromAccountName} → ${tr.toAccountName})?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/finance/transfers/${encodeURIComponent(tr.id)}`, { method: "DELETE" });
+      setNotice("Transfer deleted.");
+      await refreshAll();
+    } catch (err) {
+      setError(err.message || "Could not delete transfer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading && !report) return <Loading />;
 
   const summary = report?.summary || {
     totalSales: 0,
+    otherOperatingIncome: 0,
+    capitalDeposits: 0,
+    totalRevenue: 0,
     totalProductCost: 0,
     grossProfit: 0,
     grossMarginPct: 0,
@@ -340,14 +624,15 @@ export default function IncomeExpense() {
   const byCategory = report?.expensesByCategory || [];
   const byMethod = report?.expensesByPaymentMethod || [];
   const timeline = report?.timeline || [];
+  const accounts = accountsData.accounts || [];
 
   return (
     <div className="fin-page">
       <div className="fin-head">
         <div>
-          <h2>Income, Expenses &amp; Profit / Loss</h2>
+          <h2>Shop Accounting — Income, Expenses &amp; P&amp;L</h2>
           <p className="muted">
-            Track shop operating expenses separately from sold product costs and view real net profit.
+            Complete cash/bank balances, general ledger, operating expenses, other income, and Profit &amp; Loss statements.
           </p>
         </div>
         <div className="fin-head-actions">
@@ -358,6 +643,12 @@ export default function IncomeExpense() {
             onClick={() => report && printPnlReport(report)}
           >
             Export PDF Report
+          </button>
+          <button type="button" className="btn line" onClick={() => setTransferModalOpen(true)}>
+            ⇄ Transfer
+          </button>
+          <button type="button" className="btn line" onClick={openNewIncome}>
+            + Record Income
           </button>
           <button type="button" className="btn solid" onClick={openNewExpense}>
             + Record Expense
@@ -431,74 +722,71 @@ export default function IncomeExpense() {
         </div>
       </section>
 
-      {/* Step 4: Income & Expense Dashboard Summary Cards */}
-      <div className="fin-kpi-grid">
+      {/* Summary KPI Cards */}
+      <div className="fin-kpi-grid fin-kpi-6">
         <article className="fin-kpi">
           <p className="kicker">Total Sales</p>
           <strong>{money(summary.totalSales)}</strong>
           <small>
-            {summary.totalSaleCount} sales · {summary.totalUnitsSold} pcs sold
+            {summary.totalSaleCount} sales · {summary.totalUnitsSold} pcs
           </small>
         </article>
         <article className="fin-kpi">
-          <p className="kicker">Total Product Cost</p>
+          <p className="kicker">Sold Product Cost</p>
           <strong>{money(summary.totalProductCost)}</strong>
-          <small>Purchase cost × qty sold</small>
+          <small>COGS (cost × qty sold)</small>
         </article>
         <article className="fin-kpi">
           <p className="kicker">Gross Profit</p>
           <strong>{money(summary.grossProfit)}</strong>
-          <small>{summary.grossMarginPct}% gross margin</small>
+          <small>{summary.grossMarginPct}% margin</small>
         </article>
         <article className="fin-kpi is-expense">
-          <p className="kicker">Total Operating Expenses</p>
+          <p className="kicker">Operating Expenses</p>
           <strong>{money(summary.totalOperatingExpenses)}</strong>
-          <small>{summary.expenseCount} expense record{summary.expenseCount === 1 ? "" : "s"}</small>
+          <small>{summary.expenseCount} record{summary.expenseCount === 1 ? "" : "s"}</small>
         </article>
         <article className={`fin-kpi is-net ${summary.netProfit < 0 ? "is-loss" : "is-profit"}`}>
           <p className="kicker">Net Profit</p>
           <strong>{money(summary.netProfit)}</strong>
           <small>{summary.netMarginPct}% net margin</small>
         </article>
+        <article className="fin-kpi is-cash">
+          <p className="kicker">Cash &amp; Bank Balance</p>
+          <strong>{money(accountsData.totalCashAndBank || 0)}</strong>
+          <small>Stock at cost: {money(accountsData.inventoryValuation?.costValue || 0)}</small>
+        </article>
       </div>
 
-      {/* Section Tabs */}
-      <nav className="fin-tabs" role="tablist" aria-label="Income and expense views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "pnl"}
-          className={tab === "pnl" ? "is-active" : ""}
-          onClick={() => setTab("pnl")}
-        >
-          Profit &amp; Loss Report
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "history"}
-          className={tab === "history" ? "is-active" : ""}
-          onClick={() => setTab("history")}
-        >
-          Expense History ({expensesData.count})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "categories"}
-          className={tab === "categories" ? "is-active" : ""}
-          onClick={() => setTab("categories")}
-        >
-          Expense Categories ({categories.length})
-        </button>
+      {/* Accounting Tabs */}
+      <nav className="fin-tabs" role="tablist" aria-label="Accounting sections">
+        {[
+          ["pnl", "Profit & Loss"],
+          ["accounts", `Accounts & Balances (${accounts.length})`],
+          ["ledger", `General Ledger (${ledgerData.count})`],
+          ["expenses", `Expenses (${expensesData.count})`],
+          ["income", `Other Income (${incomesData.count})`],
+          ["categories", `Categories (${categories.length})`],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "is-active" : ""}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </nav>
 
-      {/* TAB 1: PROFIT & LOSS REPORT */}
+      {/* TAB 1: PROFIT & LOSS STATEMENT */}
       {tab === "pnl" && (
         <div className="fin-pnl-layout">
           <section className="admin-panel fin-statement">
             <div className="section-head">
-              <h3>Profit &amp; Loss Statement</h3>
+              <h3>Income Statement (Profit &amp; Loss)</h3>
               <span className="muted">
                 {report?.from} → {report?.to}
               </span>
@@ -532,7 +820,7 @@ export default function IncomeExpense() {
                   <td className="num muted">100%</td>
                 </tr>
                 <tr>
-                  <td>Less: Sold Products Cost</td>
+                  <td>Less: Sold Products Cost (COGS)</td>
                   <td className="num">−{money(summary.totalProductCost)}</td>
                   <td className="num muted">{summary.totalUnitsSold} pcs cost</td>
                 </tr>
@@ -541,6 +829,13 @@ export default function IncomeExpense() {
                   <td className="num">{money(summary.grossProfit)}</td>
                   <td className="num muted">{summary.grossMarginPct}% margin</td>
                 </tr>
+                {summary.otherOperatingIncome > 0 && (
+                  <tr>
+                    <td>Add: Other Operating Income</td>
+                    <td className="num fin-profit">+{money(summary.otherOperatingIncome)}</td>
+                    <td className="num muted">Non-sales income</td>
+                  </tr>
+                )}
                 <tr className="fin-row-group">
                   <td colSpan={3}>Less: Shop Operating Expenses</td>
                 </tr>
@@ -573,6 +868,11 @@ export default function IncomeExpense() {
                 </tr>
               </tbody>
             </table>
+            {summary.capitalDeposits > 0 && (
+              <p className="muted fin-cap-note">
+                Owner Capital Deposits in this period ({money(summary.capitalDeposits)}) are tracked in Accounts &amp; Equity, not counted as operating profit.
+              </p>
+            )}
           </section>
 
           <aside className="fin-side-col">
@@ -632,7 +932,8 @@ export default function IncomeExpense() {
                     <th className="num">Sales</th>
                     <th className="num">Product Cost</th>
                     <th className="num">Gross Profit</th>
-                    <th className="num">Operating Expenses</th>
+                    <th className="num">Other Income</th>
+                    <th className="num">Operating Exp.</th>
                     <th className="num">Net Profit</th>
                   </tr>
                 </thead>
@@ -649,6 +950,7 @@ export default function IncomeExpense() {
                         <td className="num">{money(row.sales)}</td>
                         <td className="num">{money(row.productCost)}</td>
                         <td className="num">{money(row.grossProfit)}</td>
+                        <td className="num">{money(row.otherIncome || 0)}</td>
                         <td className="num">{money(row.operatingExpenses)}</td>
                         <td className={`num ${row.netProfit < 0 ? "fin-loss" : "fin-profit"}`}>
                           {money(row.netProfit)}
@@ -657,7 +959,7 @@ export default function IncomeExpense() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} className="muted">
+                      <td colSpan={7} className="muted">
                         No sales or expenses recorded in this date range.
                       </td>
                     </tr>
@@ -669,8 +971,346 @@ export default function IncomeExpense() {
         </div>
       )}
 
-      {/* TAB 2: EXPENSE HISTORY (Step 3) */}
-      {tab === "history" && (
+      {/* TAB 2: ACCOUNTS, BALANCES & ASSETS */}
+      {tab === "accounts" && (
+        <div className="fin-accounts-wrap">
+          <div className="fin-asset-cards">
+            <article className="fin-kpi">
+              <p className="kicker">Total Cash &amp; Bank</p>
+              <strong>{money(accountsData.totalCashAndBank || 0)}</strong>
+              <small>Across {accounts.length} accounts</small>
+            </article>
+            <article className="fin-kpi">
+              <p className="kicker">Inventory Stock (At Cost)</p>
+              <strong>{money(accountsData.inventoryValuation?.costValue || 0)}</strong>
+              <small>
+                {accountsData.inventoryValuation?.units || 0} pcs · Retail value{" "}
+                {money(accountsData.inventoryValuation?.retailValue || 0)}
+              </small>
+            </article>
+            <article className="fin-kpi is-net is-profit">
+              <p className="kicker">Total Current Assets</p>
+              <strong>{money(accountsData.totalAssets || 0)}</strong>
+              <small>Cash &amp; Bank + Inventory at Cost</small>
+            </article>
+          </div>
+
+          <section className="admin-panel">
+            <div className="section-head">
+              <h3>Cash, Bank &amp; Mobile Accounts</h3>
+              <button type="button" className="btn solid small" onClick={() => setTransferModalOpen(true)}>
+                ⇄ Transfer between accounts
+              </button>
+            </div>
+            <div className="fin-table-wrap">
+              <table className="fin-table">
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Type</th>
+                    <th className="num">Opening Balance</th>
+                    <th className="num">Money In</th>
+                    <th className="num">Money Out</th>
+                    <th className="num">Current Balance</th>
+                    <th className="num">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.map((acc) => (
+                    <tr key={acc.id}>
+                      <td>
+                        <strong>{acc.name}</strong>
+                      </td>
+                      <td>
+                        <span className="fin-cat-pill">{acc.type}</span>
+                      </td>
+                      <td className="num">
+                        {editingOpeningId === acc.id ? (
+                          <span className="fin-inline-edit">
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={openingDraft}
+                              onChange={(event) => setOpeningDraft(event.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn solid small"
+                              disabled={busy}
+                              onClick={() => saveOpeningBalance(acc.id)}
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="btn line small"
+                              onClick={() => setEditingOpeningId(null)}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ) : (
+                          money(acc.openingBalance || 0)
+                        )}
+                      </td>
+                      <td className="num fin-profit">
+                        +{money((acc.inflows || 0) + (acc.transfersIn || 0))}
+                      </td>
+                      <td className="num fin-loss">
+                        −{money((acc.outflows || 0) + (acc.transfersOut || 0))}
+                      </td>
+                      <td className={`num ${(acc.currentBalance || 0) < 0 ? "fin-loss" : "fin-profit"}`}>
+                        <strong>{money(acc.currentBalance || 0)}</strong>
+                      </td>
+                      <td className="num fin-nowrap">
+                        <div className="fin-row-actions">
+                          <button
+                            type="button"
+                            className="btn line small"
+                            onClick={() => {
+                              setEditingOpeningId(acc.id);
+                              setOpeningDraft(String(acc.openingBalance || 0));
+                            }}
+                          >
+                            Set opening
+                          </button>
+                          <button
+                            type="button"
+                            className="btn line small"
+                            onClick={() => {
+                              setLedAccount(acc.id);
+                              setTab("ledger");
+                            }}
+                          >
+                            Ledger
+                          </button>
+                          {!acc.isDefault && (
+                            <button
+                              type="button"
+                              className="btn line small fin-danger"
+                              disabled={busy}
+                              onClick={() => handleDeleteAccount(acc)}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <form className="fin-add-acc-form" onSubmit={submitNewAccount}>
+              <input
+                type="text"
+                required
+                maxLength={60}
+                value={newAccountForm.name}
+                onChange={(event) => setNewAccountForm({ ...newAccountForm, name: event.target.value })}
+                placeholder="Add account (e.g. Dutch-Bangla Bank, Petty Cash)…"
+              />
+              <select
+                value={newAccountForm.type}
+                onChange={(event) => setNewAccountForm({ ...newAccountForm, type: event.target.value })}
+              >
+                <option value="bank">Bank</option>
+                <option value="cash">Cash</option>
+                <option value="mobile">Mobile Wallet</option>
+                <option value="card">Card / POS</option>
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                value={newAccountForm.openingBalance}
+                onChange={(event) => setNewAccountForm({ ...newAccountForm, openingBalance: event.target.value })}
+                placeholder="Opening balance (৳)"
+              />
+              <button type="submit" className="btn solid" disabled={busy || newAccountForm.name.trim().length < 2}>
+                + Add account
+              </button>
+            </form>
+          </section>
+
+          <section className="admin-panel">
+            <div className="section-head">
+              <h3>Account Transfers</h3>
+              <span className="muted">
+                Internal transfers move money between accounts without affecting Profit &amp; Loss
+              </span>
+            </div>
+            <div className="fin-table-wrap">
+              <table className="fin-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>From → To</th>
+                    <th>Reference / Note</th>
+                    <th className="num">Amount</th>
+                    <th className="num">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(accountsData.transfers || []).length ? (
+                    accountsData.transfers.map((tr) => (
+                      <tr key={tr.id}>
+                        <td className="fin-nowrap">{tr.transferDate}</td>
+                        <td>
+                          <strong>{tr.fromAccountName}</strong> → <strong>{tr.toAccountName}</strong>
+                        </td>
+                        <td className="muted">{[tr.reference, tr.note].filter(Boolean).join(" · ") || "—"}</td>
+                        <td className="num">
+                          <strong>{money(tr.amount)}</strong>
+                        </td>
+                        <td className="num">
+                          <button
+                            type="button"
+                            className="btn line small fin-danger"
+                            disabled={busy}
+                            onClick={() => handleDeleteTransfer(tr)}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="muted">
+                        No transfers yet. Use <strong>⇄ Transfer</strong> when depositing cash to the bank or moving bKash funds.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3: GENERAL LEDGER */}
+      {tab === "ledger" && (
+        <section className="admin-panel">
+          <div className="fin-history-filters">
+            <label>
+              <span>From</span>
+              <input type="date" value={ledFrom} onChange={(event) => setLedFrom(event.target.value)} />
+            </label>
+            <label>
+              <span>To</span>
+              <input type="date" value={ledTo} onChange={(event) => setLedTo(event.target.value)} />
+            </label>
+            <label>
+              <span>Account</span>
+              <select value={ledAccount} onChange={(event) => setLedAccount(event.target.value)}>
+                <option value="all">All accounts</option>
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Type</span>
+              <select value={ledType} onChange={(event) => setLedType(event.target.value)}>
+                <option value="all">All transactions</option>
+                <option value="pos_sale">POS Sales</option>
+                <option value="online_sale">Online Orders</option>
+                <option value="other_income">Other Income</option>
+                <option value="capital">Capital Deposits</option>
+                <option value="expense">Expenses</option>
+                <option value="transfer">Transfers</option>
+              </select>
+            </label>
+            <label className="fin-search-field">
+              <span>Search</span>
+              <input
+                type="search"
+                value={ledQuery}
+                onChange={(event) => setLedQuery(event.target.value)}
+                placeholder="Receipt, title, category…"
+              />
+            </label>
+            <button
+              type="button"
+              className="btn line small"
+              disabled={!ledgerData.entries.length}
+              onClick={() =>
+                exportLedgerCsv(
+                  ledgerData.entries,
+                  `stylearz-ledger-${ledFrom || "all"}-to-${ledTo || "all"}.csv`
+                )
+              }
+            >
+              Export CSV
+            </button>
+          </div>
+
+          <div className="fin-ledger-summary">
+            <span>
+              Money In: <strong className="fin-profit">+{money(ledgerData.totalCredit)}</strong>
+            </span>
+            <span>
+              Money Out: <strong className="fin-loss">−{money(ledgerData.totalDebit)}</strong>
+            </span>
+            <span>
+              Net Cash Flow:{" "}
+              <strong className={ledgerData.netFlow < 0 ? "fin-loss" : "fin-profit"}>
+                {money(ledgerData.netFlow)}
+              </strong>
+            </span>
+          </div>
+
+          <div className="fin-table-wrap">
+            <table className="fin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Description</th>
+                  <th>Account</th>
+                  <th className="num">Money In</th>
+                  <th className="num">Money Out</th>
+                  <th className="num">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledgerData.entries.length ? (
+                  ledgerData.entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="fin-nowrap">{entry.date}</td>
+                      <td>
+                        <span className={`fin-cat-pill fin-type-${entry.type}`}>{entry.typeLabel}</span>
+                      </td>
+                      <td>
+                        <strong>{entry.title}</strong>
+                        <small className="muted fin-cell-sub">
+                          {[entry.category, entry.detail].filter(Boolean).join(" · ")}
+                        </small>
+                      </td>
+                      <td>{entry.accountName}</td>
+                      <td className="num fin-profit">{entry.credit > 0 ? `+${money(entry.credit)}` : "—"}</td>
+                      <td className="num fin-loss">{entry.debit > 0 ? `−${money(entry.debit)}` : "—"}</td>
+                      <td className="num">{money(entry.runningBalance)}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="muted">
+                      No ledger entries match the current filters.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 4: EXPENSE HISTORY */}
+      {tab === "expenses" && (
         <section className="admin-panel">
           <div className="fin-history-filters">
             <label>
@@ -734,7 +1374,7 @@ export default function IncomeExpense() {
                   <th>Date</th>
                   <th>Expense Title</th>
                   <th>Category</th>
-                  <th>Payment Method</th>
+                  <th>Payment / Account</th>
                   <th className="num">Amount</th>
                   <th className="num">Actions</th>
                 </tr>
@@ -748,12 +1388,7 @@ export default function IncomeExpense() {
                         <strong>{exp.title}</strong>
                         {exp.description ? <p className="muted fin-desc">{exp.description}</p> : null}
                         {exp.receiptUrl ? (
-                          <a
-                            href={exp.receiptUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="fin-receipt-link"
-                          >
+                          <a href={exp.receiptUrl} target="_blank" rel="noreferrer" className="fin-receipt-link">
                             View receipt ↗
                           </a>
                         ) : null}
@@ -761,7 +1396,10 @@ export default function IncomeExpense() {
                       <td>
                         <span className="fin-cat-pill">{exp.category}</span>
                       </td>
-                      <td>{exp.paymentMethod || "Cash"}</td>
+                      <td>
+                        {exp.paymentMethod || "Cash"}
+                        {exp.accountName ? <small className="muted fin-cell-sub">{exp.accountName}</small> : null}
+                      </td>
                       <td className="num">
                         <strong>{money(exp.amount)}</strong>
                       </td>
@@ -811,12 +1449,94 @@ export default function IncomeExpense() {
         </section>
       )}
 
-      {/* TAB 3: EXPENSE CATEGORIES (Step 2) */}
+      {/* TAB 5: OTHER INCOME */}
+      {tab === "income" && (
+        <section className="admin-panel">
+          <div className="section-head">
+            <h3>Other Income &amp; Capital Deposits</h3>
+            <button type="button" className="btn solid small" onClick={openNewIncome}>
+              + Record Income
+            </button>
+          </div>
+          <div className="fin-table-wrap">
+            <table className="fin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>Account</th>
+                  <th className="num">Amount</th>
+                  <th className="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incomesData.incomes.length ? (
+                  incomesData.incomes.map((inc) => (
+                    <tr key={inc.id}>
+                      <td className="fin-nowrap">{inc.incomeDate}</td>
+                      <td>
+                        <strong>{inc.title}</strong>
+                        {inc.isCapital && <span className="fin-cat-pill is-custom">Capital / Equity</span>}
+                        {inc.description ? <p className="muted fin-desc">{inc.description}</p> : null}
+                      </td>
+                      <td>
+                        <span className="fin-cat-pill">{inc.category}</span>
+                      </td>
+                      <td>{inc.accountName || inc.paymentMethod}</td>
+                      <td className="num fin-profit">
+                        <strong>+{money(inc.amount)}</strong>
+                      </td>
+                      <td className="num fin-nowrap">
+                        <div className="fin-row-actions">
+                          <button
+                            type="button"
+                            className="btn line small"
+                            disabled={busy}
+                            onClick={() => openEditIncome(inc)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn line small fin-danger"
+                            disabled={busy}
+                            onClick={() => handleDeleteIncome(inc)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="muted">
+                      No non-sales income recorded yet (e.g. tailoring/alterations, delivery fees, supplier rebates, or owner capital deposits).
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {incomesData.incomes.length > 0 && (
+                <tfoot>
+                  <tr className="fin-row-subtotal">
+                    <td colSpan={4}>Total ({incomesData.count})</td>
+                    <td className="num fin-profit">+{money(incomesData.totalAmount)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 6: EXPENSE CATEGORIES */}
       {tab === "categories" && (
         <section className="admin-panel">
           <div className="section-head">
             <h3>Expense Categories</h3>
-            <span className="muted">Predefined shop categories + your custom categories</span>
+            <span className="muted">Predefined shop categories + custom categories</span>
           </div>
 
           <form
@@ -885,11 +1605,11 @@ export default function IncomeExpense() {
         </section>
       )}
 
-      {/* Step 1: Add / Edit Expense Modal */}
-      {modalOpen && (
+      {/* MODAL 1: ADD / EDIT EXPENSE */}
+      {expenseModalOpen && (
         <Modal
-          title={editingId ? "Edit Expense" : "Record Shop Expense"}
-          onClose={() => !busy && setModalOpen(false)}
+          title={editingExpenseId ? "Edit Expense" : "Record Shop Expense"}
+          onClose={() => !busy && setExpenseModalOpen(false)}
         >
           <form className="fin-modal-form" onSubmit={submitExpense}>
             <label>
@@ -897,8 +1617,8 @@ export default function IncomeExpense() {
               <input
                 required
                 maxLength={120}
-                value={form.title}
-                onChange={(event) => setForm({ ...form, title: event.target.value })}
+                value={expenseForm.title}
+                onChange={(event) => setExpenseForm({ ...expenseForm, title: event.target.value })}
                 placeholder="e.g. November Shop Rent, DESCO Electricity Bill"
                 autoFocus
               />
@@ -909,8 +1629,8 @@ export default function IncomeExpense() {
                 Expense Category
                 <select
                   required
-                  value={form.category}
-                  onChange={(event) => setForm({ ...form, category: event.target.value })}
+                  value={expenseForm.category}
+                  onChange={(event) => setExpenseForm({ ...expenseForm, category: event.target.value })}
                 >
                   {categories.map((cat) => (
                     <option key={cat.name} value={cat.name}>
@@ -957,44 +1677,68 @@ export default function IncomeExpense() {
                   min="1"
                   step="0.01"
                   inputMode="decimal"
-                  value={form.amount}
-                  onChange={(event) => setForm({ ...form, amount: event.target.value })}
+                  value={expenseForm.amount}
+                  onChange={(event) => setExpenseForm({ ...expenseForm, amount: event.target.value })}
                   placeholder="0"
                 />
               </label>
-
               <label>
                 Expense Date
                 <input
                   required
                   type="date"
-                  value={form.expenseDate}
-                  onChange={(event) => setForm({ ...form, expenseDate: event.target.value })}
+                  value={expenseForm.expenseDate}
+                  onChange={(event) => setExpenseForm({ ...expenseForm, expenseDate: event.target.value })}
                 />
               </label>
             </div>
 
-            <label>
-              Payment Method
-              <select
-                value={form.paymentMethod}
-                onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}
-              >
-                {paymentMethods.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="fin-modal-grid">
+              <label>
+                Payment Method
+                <select
+                  value={expenseForm.paymentMethod}
+                  onChange={(event) => {
+                    const pm = event.target.value;
+                    const matchAcc = accounts.find(
+                      (a) => String(a.paymentMethod || "").toLowerCase() === pm.toLowerCase()
+                    );
+                    setExpenseForm({
+                      ...expenseForm,
+                      paymentMethod: pm,
+                      accountId: matchAcc ? matchAcc.id : expenseForm.accountId,
+                    });
+                  }}
+                >
+                  {paymentMethods.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Paid From Account
+                <select
+                  value={expenseForm.accountId}
+                  onChange={(event) => setExpenseForm({ ...expenseForm, accountId: event.target.value })}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
             <label>
               Description <em className="muted">(optional)</em>
               <textarea
-                rows={3}
+                rows={2}
                 maxLength={500}
-                value={form.description}
-                onChange={(event) => setForm({ ...form, description: event.target.value })}
+                value={expenseForm.description}
+                onChange={(event) => setExpenseForm({ ...expenseForm, description: event.target.value })}
                 placeholder="Bill reference, staff name, invoice number…"
               />
             </label>
@@ -1008,30 +1752,30 @@ export default function IncomeExpense() {
                   onChange={handleReceiptFile}
                 />
               </label>
-              {form.receiptDataUrl ? (
+              {expenseForm.receiptDataUrl ? (
                 <div className="fin-receipt-preview">
-                  {form.receiptDataUrl.startsWith("data:image/") ? (
-                    <img src={form.receiptDataUrl} alt="Receipt preview" />
+                  {expenseForm.receiptDataUrl.startsWith("data:image/") ? (
+                    <img src={expenseForm.receiptDataUrl} alt="Receipt preview" />
                   ) : (
-                    <span>PDF attached: {form.receiptName}</span>
+                    <span>PDF attached: {expenseForm.receiptName}</span>
                   )}
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => setForm((c) => ({ ...c, receiptDataUrl: "", receiptName: "" }))}
+                    onClick={() => setExpenseForm((c) => ({ ...c, receiptDataUrl: "", receiptName: "" }))}
                   >
                     Remove
                   </button>
                 </div>
-              ) : form.existingReceiptUrl && !form.removeReceipt ? (
+              ) : expenseForm.existingReceiptUrl && !expenseForm.removeReceipt ? (
                 <div className="fin-receipt-preview">
-                  <a href={form.existingReceiptUrl} target="_blank" rel="noreferrer">
-                    Current receipt ({form.existingReceiptName || "file"}) ↗
+                  <a href={expenseForm.existingReceiptUrl} target="_blank" rel="noreferrer">
+                    Current receipt ({expenseForm.existingReceiptName || "file"}) ↗
                   </a>
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => setForm((c) => ({ ...c, removeReceipt: true }))}
+                    onClick={() => setExpenseForm((c) => ({ ...c, removeReceipt: true }))}
                   >
                     Remove
                   </button>
@@ -1040,11 +1784,208 @@ export default function IncomeExpense() {
             </div>
 
             <div className="ql-form-actions">
-              <button type="button" className="btn line" disabled={busy} onClick={() => setModalOpen(false)}>
+              <button type="button" className="btn line" disabled={busy} onClick={() => setExpenseModalOpen(false)}>
                 Cancel
               </button>
               <button type="submit" className="btn solid" disabled={busy}>
-                {busy ? "Saving…" : editingId ? "Save changes" : "Record expense"}
+                {busy ? "Saving…" : editingExpenseId ? "Save changes" : "Record expense"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* MODAL 2: ADD / EDIT OTHER INCOME */}
+      {incomeModalOpen && (
+        <Modal
+          title={editingIncomeId ? "Edit Income Record" : "Record Other Income / Capital"}
+          onClose={() => !busy && setIncomeModalOpen(false)}
+        >
+          <form className="fin-modal-form" onSubmit={submitIncome}>
+            <label>
+              Income Title
+              <input
+                required
+                maxLength={120}
+                value={incomeForm.title}
+                onChange={(event) => setIncomeForm({ ...incomeForm, title: event.target.value })}
+                placeholder="e.g. Tailoring Fee, Owner Cash Injection, Supplier Rebate"
+                autoFocus
+              />
+            </label>
+
+            <div className="fin-modal-grid">
+              <label>
+                Category
+                <select
+                  value={incomeForm.category}
+                  onChange={(event) => {
+                    const cat = event.target.value;
+                    setIncomeForm({
+                      ...incomeForm,
+                      category: cat,
+                      isCapital: cat.toLowerCase().includes("capital"),
+                    });
+                  }}
+                >
+                  {(incomesData.categories || DEFAULT_INCOME_CATS).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Date
+                <input
+                  required
+                  type="date"
+                  value={incomeForm.incomeDate}
+                  onChange={(event) => setIncomeForm({ ...incomeForm, incomeDate: event.target.value })}
+                />
+              </label>
+            </div>
+
+            <div className="fin-modal-grid">
+              <label>
+                Amount (৳)
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={incomeForm.amount}
+                  onChange={(event) => setIncomeForm({ ...incomeForm, amount: event.target.value })}
+                  placeholder="0"
+                />
+              </label>
+              <label>
+                Deposit Into Account
+                <select
+                  value={incomeForm.accountId}
+                  onChange={(event) => {
+                    const accId = event.target.value;
+                    const acc = accounts.find((a) => a.id === accId);
+                    setIncomeForm({
+                      ...incomeForm,
+                      accountId: accId,
+                      paymentMethod: acc?.paymentMethod || "Cash",
+                    });
+                  }}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="fin-check-row">
+              <input
+                type="checkbox"
+                checked={incomeForm.isCapital}
+                onChange={(event) => setIncomeForm({ ...incomeForm, isCapital: event.target.checked })}
+              />
+              <span>Owner capital / equity deposit (increases account balance without inflating Profit &amp; Loss)</span>
+            </label>
+
+            <label>
+              Reference / Notes <em className="muted">(optional)</em>
+              <input
+                maxLength={300}
+                value={incomeForm.description}
+                onChange={(event) => setIncomeForm({ ...incomeForm, description: event.target.value })}
+                placeholder="Receipt #, payer, notes…"
+              />
+            </label>
+
+            <div className="ql-form-actions">
+              <button type="button" className="btn line" disabled={busy} onClick={() => setIncomeModalOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn solid" disabled={busy}>
+                {busy ? "Saving…" : editingIncomeId ? "Save changes" : "Record income"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* MODAL 3: ACCOUNT TRANSFER */}
+      {transferModalOpen && (
+        <Modal title="Transfer Between Accounts" onClose={() => !busy && setTransferModalOpen(false)}>
+          <form className="fin-modal-form" onSubmit={submitTransfer}>
+            <div className="fin-modal-grid">
+              <label>
+                From Account
+                <select
+                  value={transferForm.fromAccountId}
+                  onChange={(event) => setTransferForm({ ...transferForm, fromAccountId: event.target.value })}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({money(acc.currentBalance || 0)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                To Account
+                <select
+                  value={transferForm.toAccountId}
+                  onChange={(event) => setTransferForm({ ...transferForm, toAccountId: event.target.value })}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({money(acc.currentBalance || 0)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="fin-modal-grid">
+              <label>
+                Amount (৳)
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={transferForm.amount}
+                  onChange={(event) => setTransferForm({ ...transferForm, amount: event.target.value })}
+                  placeholder="0"
+                />
+              </label>
+              <label>
+                Transfer Date
+                <input
+                  required
+                  type="date"
+                  value={transferForm.transferDate}
+                  onChange={(event) => setTransferForm({ ...transferForm, transferDate: event.target.value })}
+                />
+              </label>
+            </div>
+
+            <label>
+              Note / Reference <em className="muted">(optional)</em>
+              <input
+                maxLength={240}
+                value={transferForm.note}
+                onChange={(event) => setTransferForm({ ...transferForm, note: event.target.value })}
+                placeholder="e.g. Daily cash deposit to bank, bKash settlement"
+              />
+            </label>
+
+            <div className="ql-form-actions">
+              <button type="button" className="btn line" disabled={busy} onClick={() => setTransferModalOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn solid" disabled={busy}>
+                {busy ? "Saving…" : "Record transfer"}
               </button>
             </div>
           </form>

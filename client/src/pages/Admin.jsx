@@ -80,7 +80,7 @@ const ADMIN_SECTIONS = [
     links: [
       { to: "/admin/pos-sales", label: "POS sales", hint: "Receipts & deletes" },
       { to: "/admin/orders", label: "Orders", hint: "Online checkout" },
-      { to: "/admin/expenses", label: "Income & Expenses", hint: "Expenses & P&L" },
+      { to: "/admin/expenses", label: "Accounting", hint: "Accounts, Ledger & P&L" },
     ],
   },
   {
@@ -424,8 +424,8 @@ function Overview() {
           <span>Receipts and invoices</span>
         </Link>
         <Link to="/admin/expenses" className="admin-quick-card">
-          <strong>Income &amp; Expenses</strong>
-          <span>Shop bills &amp; Net Profit</span>
+          <strong>Accounting</strong>
+          <span>Accounts, Ledger &amp; P&amp;L</span>
         </Link>
         <Link to="/admin/home-products" className="admin-quick-card">
           <strong>Home products</strong>

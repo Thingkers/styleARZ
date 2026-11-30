@@ -11,6 +11,7 @@ function esc(value) {
 function buildPnlHtml(report) {
   const s = report?.summary || {};
   const sb = report?.salesBreakdown || { pos: {}, online: {} };
+  const bs = report?.balanceSheet || { accounts: [], inventoryValuation: {} };
   const cats = Array.isArray(report?.expensesByCategory) ? report.expensesByCategory : [];
   const timeline = Array.isArray(report?.timeline) ? report.timeline : [];
   const expenses = Array.isArray(report?.expenses) ? report.expenses : [];
@@ -34,12 +35,25 @@ function buildPnlHtml(report) {
           (c) => `
           <tr>
             <td class="indent">${esc(c.category)} (${c.count})</td>
-            <td class="num">${esc(money(c.amount))}</td>
+            <td class="num">−${esc(money(c.amount))}</td>
             <td class="num muted">${c.sharePct}%</td>
           </tr>`
         )
         .join("")
     : `<tr><td class="indent muted" colspan="3">No operating expenses recorded in this period.</td></tr>`;
+
+  const accountRows = (bs.accounts || [])
+    .map(
+      (acc) => `
+      <tr>
+        <td>${esc(acc.name)}</td>
+        <td class="num">${esc(money(acc.openingBalance || 0))}</td>
+        <td class="num">${esc(money((acc.inflows || 0) + (acc.transfersIn || 0)))}</td>
+        <td class="num">${esc(money((acc.outflows || 0) + (acc.transfersOut || 0)))}</td>
+        <td class="num"><strong>${esc(money(acc.currentBalance || 0))}</strong></td>
+      </tr>`
+    )
+    .join("");
 
   const timelineRows = timeline.length
     ? timeline
@@ -50,12 +64,13 @@ function buildPnlHtml(report) {
             <td class="num">${esc(money(row.sales))}</td>
             <td class="num">${esc(money(row.productCost))}</td>
             <td class="num">${esc(money(row.grossProfit))}</td>
+            <td class="num">${esc(money(row.otherIncome || 0))}</td>
             <td class="num">${esc(money(row.operatingExpenses))}</td>
             <td class="num ${row.netProfit < 0 ? "neg" : "pos"}">${esc(money(row.netProfit))}</td>
           </tr>`
         )
         .join("")
-    : `<tr><td colspan="6" class="muted">No activity in this date range.</td></tr>`;
+    : `<tr><td colspan="7" class="muted">No activity in this date range.</td></tr>`;
 
   const expenseRows = expenses.length
     ? expenses
@@ -76,16 +91,16 @@ function buildPnlHtml(report) {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>StyleARZ — Profit & Loss Report (${esc(report?.from)} to ${esc(report?.to)})</title>
+<title>StyleARZ — Accounting & Profit/Loss Report (${esc(report?.from)} to ${esc(report?.to)})</title>
 <style>
-  @page { size: A4 portrait; margin: 14mm; }
+  @page { size: A4 portrait; margin: 13mm; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     color: #141414;
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: 11.5px;
+    line-height: 1.42;
   }
   .head {
     display: flex;
@@ -93,7 +108,7 @@ function buildPnlHtml(report) {
     align-items: flex-start;
     border-bottom: 2px solid #141414;
     padding-bottom: 10px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .brand { font-size: 20px; font-weight: 900; letter-spacing: 0.08em; }
   .brand span { color: #ff6600; }
@@ -103,44 +118,44 @@ function buildPnlHtml(report) {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 8px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
   .kpi {
     border: 1px solid #ddd;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 9px;
     background: #fafafa;
   }
   .kpi.net { border-color: #141414; background: #fff7f1; }
-  .kpi label { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #666; }
-  .kpi strong { display: block; font-size: 14px; margin-top: 3px; }
-  .kpi small { display: block; font-size: 10px; color: #666; margin-top: 2px; }
+  .kpi label { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: #666; }
+  .kpi strong { display: block; font-size: 13.5px; margin-top: 3px; }
+  .kpi small { display: block; font-size: 9.5px; color: #666; margin-top: 2px; }
   h2 {
-    font-size: 13px;
+    font-size: 12.5px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     border-bottom: 1px solid #ddd;
     padding-bottom: 4px;
-    margin: 18px 0 8px;
+    margin: 16px 0 8px;
   }
   table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-  th, td { padding: 6px 8px; border-bottom: 1px solid #eaeaea; text-align: left; vertical-align: top; }
-  th { background: #f5f4f0; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #444; }
+  th, td { padding: 5.5px 7px; border-bottom: 1px solid #eaeaea; text-align: left; vertical-align: top; }
+  th { background: #f5f4f0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #444; }
   .num { text-align: right; white-space: nowrap; }
-  .indent { padding-left: 22px; }
-  .muted { color: #666; font-size: 11px; }
+  .indent { padding-left: 20px; }
+  .muted { color: #666; font-size: 10.5px; }
   .subtotal td { font-weight: 700; background: #faf9f6; border-top: 1px solid #ccc; }
-  .grand td { font-weight: 800; font-size: 13px; background: #fff4ec; border-top: 2px solid #141414; border-bottom: 2px solid #141414; }
+  .grand td { font-weight: 800; font-size: 12.5px; background: #fff4ec; border-top: 2px solid #141414; border-bottom: 2px solid #141414; }
   .pos { color: #1b6b3a; font-weight: 700; }
   .neg { color: #b42318; font-weight: 700; }
-  .foot { margin-top: 20px; padding-top: 8px; border-top: 1px solid #ddd; font-size: 10px; color: #777; display: flex; justify-content: space-between; }
+  .foot { margin-top: 18px; padding-top: 8px; border-top: 1px solid #ddd; font-size: 9.5px; color: #777; display: flex; justify-content: space-between; }
 </style>
 </head>
 <body>
   <div class="head">
     <div>
       <div class="brand">STYLE<span>ARZ</span></div>
-      <div class="muted">Profit &amp; Loss Statement</div>
+      <div class="muted">Income Statement, Accounts &amp; Profit / Loss Report</div>
     </div>
     <div class="meta">
       <strong>${esc(report?.from)} to ${esc(report?.to)}</strong>
@@ -177,7 +192,7 @@ function buildPnlHtml(report) {
     </div>
   </div>
 
-  <h2>Profit &amp; Loss Summary</h2>
+  <h2>Income Statement (Profit &amp; Loss)</h2>
   <table>
     <thead>
       <tr>
@@ -212,6 +227,15 @@ function buildPnlHtml(report) {
         <td class="num">${esc(money(s.grossProfit || 0))}</td>
         <td class="num muted">${s.grossMarginPct || 0}% margin</td>
       </tr>
+      ${
+        s.otherOperatingIncome > 0
+          ? `<tr>
+              <td>Add: Other Operating Income</td>
+              <td class="num">+${esc(money(s.otherOperatingIncome))}</td>
+              <td class="num muted">Non-sales income</td>
+            </tr>`
+          : ""
+      }
       <tr>
         <td colspan="3"><strong>Less: Shop Operating Expenses</strong></td>
       </tr>
@@ -222,9 +246,37 @@ function buildPnlHtml(report) {
         <td class="num muted">${s.expenseCount || 0} records</td>
       </tr>
       <tr class="grand">
-        <td>Net Profit (Gross Profit − Operating Expenses)</td>
+        <td>Net Profit</td>
         <td class="num ${(s.netProfit || 0) < 0 ? "neg" : "pos"}">${esc(money(s.netProfit || 0))}</td>
         <td class="num">${s.netMarginPct || 0}% net</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Accounts &amp; Balance Snapshot (Live)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Account</th>
+        <th class="num">Opening</th>
+        <th class="num">Money In</th>
+        <th class="num">Money Out</th>
+        <th class="num">Current Balance</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${accountRows}
+      <tr class="subtotal">
+        <td colspan="4">Total Cash &amp; Bank Balances</td>
+        <td class="num">${esc(money(bs.totalCashAndBank || 0))}</td>
+      </tr>
+      <tr>
+        <td colspan="4">Inventory Stock on Hand (at Purchase Cost · ${bs.inventoryValuation?.units || 0} pcs)</td>
+        <td class="num">${esc(money(bs.inventoryValuation?.costValue || 0))}</td>
+      </tr>
+      <tr class="grand">
+        <td colspan="4">Total Current Assets (Cash &amp; Bank + Inventory at Cost)</td>
+        <td class="num">${esc(money(bs.totalAssets || 0))}</td>
       </tr>
     </tbody>
   </table>
@@ -237,6 +289,7 @@ function buildPnlHtml(report) {
         <th class="num">Sales</th>
         <th class="num">Product Cost</th>
         <th class="num">Gross Profit</th>
+        <th class="num">Other Inc.</th>
         <th class="num">Operating Exp.</th>
         <th class="num">Net Profit</th>
       </tr>
@@ -263,8 +316,8 @@ function buildPnlHtml(report) {
   </table>
 
   <div class="foot">
-    <span>StyleARZ · Income, Expense &amp; Profit/Loss Report</span>
-    <span>Note: Product purchase costs are counted in Cost of Goods Sold only, never duplicated in Operating Expenses.</span>
+    <span>StyleARZ · Complete Shop Accounting Report</span>
+    <span>Product purchase costs are counted in COGS only, never duplicated in Operating Expenses.</span>
   </div>
 </body>
 </html>`;

@@ -106,6 +106,9 @@ async function loadAll(connection) {
     smsBroadcasts: [],
     shopExpenses: [],
     expenseCategories: [],
+    accountingAccounts: [],
+    otherIncomes: [],
+    accountTransfers: [],
     settings: { smsSenderPhone: "" },
     orders: [],
     wardrobe: [],
@@ -134,6 +137,15 @@ async function loadAll(connection) {
     }
     if (row.meta_key === "expenseCategories" && Array.isArray(value)) {
       db.expenseCategories = value;
+    }
+    if (row.meta_key === "accountingAccounts" && Array.isArray(value)) {
+      db.accountingAccounts = value;
+    }
+    if (row.meta_key === "otherIncomes" && Array.isArray(value)) {
+      db.otherIncomes = value;
+    }
+    if (row.meta_key === "accountTransfers" && Array.isArray(value)) {
+      db.accountTransfers = value;
     }
     if (row.meta_key === "settings" && value && typeof value === "object") {
       db.settings = {
@@ -452,6 +464,9 @@ function metaRows(db) {
     ["smsBroadcasts", JSON.stringify(Array.isArray(db.smsBroadcasts) ? db.smsBroadcasts.slice(0, 100) : [])],
     ["shopExpenses", JSON.stringify(Array.isArray(db.shopExpenses) ? db.shopExpenses : [])],
     ["expenseCategories", JSON.stringify(Array.isArray(db.expenseCategories) ? db.expenseCategories : [])],
+    ["accountingAccounts", JSON.stringify(Array.isArray(db.accountingAccounts) ? db.accountingAccounts : [])],
+    ["otherIncomes", JSON.stringify(Array.isArray(db.otherIncomes) ? db.otherIncomes : [])],
+    ["accountTransfers", JSON.stringify(Array.isArray(db.accountTransfers) ? db.accountTransfers : [])],
   ];
 }
 

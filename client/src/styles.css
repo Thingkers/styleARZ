@@ -11645,23 +11645,122 @@ label.inv-photo-frame:hover {
   border: 1px solid var(--line);
 }
 
-@media (max-width: 1100px) {
+.fin-kpi-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.fin-kpi.is-cash {
+  border-left: 3px solid #1d4ed8;
+}
+
+.fin-cap-note {
+  margin-top: 0.75rem;
+  font-size: 0.82rem;
+}
+
+.fin-accounts-wrap {
+  display: grid;
+  gap: 1rem;
+}
+
+.fin-asset-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.fin-inline-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.fin-inline-edit input {
+  width: 96px;
+  padding: 0.25rem 0.4rem;
+}
+
+.fin-add-acc-form {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.4fr) 150px 150px auto;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.fin-ledger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.85rem;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+.fin-type-pos_sale,
+.fin-type-online_sale,
+.fin-type-other_income {
+  background: rgba(21, 128, 61, 0.12);
+  color: #15803d;
+}
+
+.fin-type-expense {
+  background: rgba(180, 35, 24, 0.1);
+  color: #b42318;
+}
+
+.fin-type-capital {
+  background: rgba(29, 78, 216, 0.12);
+  color: #1d4ed8;
+}
+
+.fin-type-transfer {
+  background: rgba(180, 83, 9, 0.12);
+  color: #b45309;
+}
+
+.fin-check-row {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 500 !important;
+  font-size: 0.83rem !important;
+  line-height: 1.35;
+}
+
+.fin-check-row input[type="checkbox"] {
+  width: auto;
+  margin-top: 0.15rem;
+}
+
+@media (max-width: 1200px) {
+  .fin-kpi-6,
   .fin-kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .fin-pnl-layout {
     grid-template-columns: 1fr;
   }
+  .fin-add-acc-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {
-  .fin-kpi-grid {
+  .fin-kpi-6,
+  .fin-kpi-grid,
+  .fin-asset-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .fin-dates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .fin-modal-grid {
+  .fin-modal-grid,
+  .fin-add-acc-form {
     grid-template-columns: 1fr;
   }
 }

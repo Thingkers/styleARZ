@@ -1702,6 +1702,75 @@ app.get("/api/admin/finance/pnl", requireAdmin, handle(async (req, res) => {
   res.json(report);
 }));
 
+app.get("/api/admin/finance/accounts", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  res.json({
+    ...expenses.listAccountsWithBalances(db),
+    transfers: expenses.listTransfers(db, req.query || {}),
+  });
+}));
+
+app.post("/api/admin/finance/accounts", requireAdmin, handle(async (req, res) => {
+  const account = expenses.createAccount(db, req.body || {});
+  await store.save();
+  res.status(201).json({ account, ...expenses.listAccountsWithBalances(db) });
+}));
+
+app.patch("/api/admin/finance/accounts/:id", requireAdmin, handle(async (req, res) => {
+  const account = expenses.updateAccount(db, req.params.id, req.body || {});
+  await store.save();
+  res.json({ account, ...expenses.listAccountsWithBalances(db) });
+}));
+
+app.delete("/api/admin/finance/accounts/:id", requireAdmin, handle(async (req, res) => {
+  const removed = expenses.deleteAccount(db, req.params.id);
+  await store.save();
+  res.json({ removed, ...expenses.listAccountsWithBalances(db) });
+}));
+
+app.post("/api/admin/finance/transfers", requireAdmin, handle(async (req, res) => {
+  const transfer = expenses.createTransfer(db, req.body || {}, req.user);
+  await store.save();
+  res.status(201).json({ transfer, ...expenses.listAccountsWithBalances(db) });
+}));
+
+app.delete("/api/admin/finance/transfers/:id", requireAdmin, handle(async (req, res) => {
+  const removed = expenses.deleteTransfer(db, req.params.id);
+  await store.save();
+  res.json({ removed, ...expenses.listAccountsWithBalances(db) });
+}));
+
+app.get("/api/admin/finance/incomes", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  res.json(expenses.listOtherIncomes(db, req.query || {}));
+}));
+
+app.post("/api/admin/finance/incomes", requireAdmin, handle(async (req, res) => {
+  const income = expenses.createOtherIncome(db, req.body || {}, req.user);
+  await store.save();
+  res.status(201).json({ income });
+}));
+
+app.patch("/api/admin/finance/incomes/:id", requireAdmin, handle(async (req, res) => {
+  const income = expenses.updateOtherIncome(db, req.params.id, req.body || {}, req.user);
+  await store.save();
+  res.json({ income });
+}));
+
+app.delete("/api/admin/finance/incomes/:id", requireAdmin, handle(async (req, res) => {
+  const removed = expenses.deleteOtherIncome(db, req.params.id);
+  await store.save();
+  res.json({ removed });
+}));
+
+app.get("/api/admin/finance/ledger", requireAdmin, handle(async (req, res) => {
+  const changed = expenses.ensureExpenseCollections(db);
+  if (changed) await store.save();
+  res.json(expenses.buildLedger(db, req.query || {}));
+}));
+
 app.use("/api", async (req, res) => {
   res.status(404).json({ error: "Not found." });
 });

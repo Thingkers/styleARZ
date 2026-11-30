@@ -15,7 +15,24 @@ const DEFAULT_EXPENSE_CATEGORIES = [
   "Other Expenses",
 ];
 
+const DEFAULT_INCOME_CATEGORIES = [
+  "Alteration & Tailoring",
+  "Delivery Fee Income",
+  "Supplier Rebate",
+  "Gift Wrapping",
+  "Owner Capital Deposit",
+  "Other Income",
+];
+
 const PAYMENT_METHODS = ["Cash", "Bank", "bKash", "Nagad", "Card", "Other"];
+
+const DEFAULT_ACCOUNTS = [
+  { id: "acc_cash", name: "Cash Register", type: "cash", paymentMethod: "Cash", openingBalance: 0, isDefault: true },
+  { id: "acc_bank", name: "Bank Account", type: "bank", paymentMethod: "Bank", openingBalance: 0, isDefault: true },
+  { id: "acc_bkash", name: "bKash", type: "mobile", paymentMethod: "bKash", openingBalance: 0, isDefault: true },
+  { id: "acc_nagad", name: "Nagad", type: "mobile", paymentMethod: "Nagad", openingBalance: 0, isDefault: true },
+  { id: "acc_card", name: "Card / POS Terminal", type: "card", paymentMethod: "Card", openingBalance: 0, isDefault: true },
+];
 
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_RECEIPT_MIME = {
@@ -42,7 +59,7 @@ function cleanText(value, max = 160) {
   return String(value === undefined || value === null ? "" : value).trim().slice(0, max);
 }
 
-function cleanDateYmd(value, fieldName = "Expense date") {
+function cleanDateYmd(value, fieldName = "Date") {
   const str = String(value || "").trim().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
     throw httpError(400, `${fieldName} must be in YYYY-MM-DD format.`);
@@ -84,7 +101,6 @@ function ensureExpenseCollections(db) {
     db.expenseCategories = DEFAULT_EXPENSE_CATEGORIES.slice();
     changed = true;
   } else {
-    // Make sure all predefined categories exist (preserving any custom ones)
     const lower = new Set(db.expenseCategories.map((c) => String(c || "").trim().toLowerCase()));
     DEFAULT_EXPENSE_CATEGORIES.forEach((name) => {
       if (!lower.has(name.toLowerCase())) {
@@ -94,9 +110,53 @@ function ensureExpenseCollections(db) {
       }
     });
   }
+  if (!Array.isArray(db.accountingAccounts) || db.accountingAccounts.length === 0) {
+    db.accountingAccounts = DEFAULT_ACCOUNTS.map((acc) => ({ ...acc, createdAt: nowIso() }));
+    changed = true;
+  } else {
+    const ids = new Set(db.accountingAccounts.map((a) => a.id));
+    DEFAULT_ACCOUNTS.forEach((acc) => {
+      if (!ids.has(acc.id)) {
+        db.accountingAccounts.push({ ...acc, createdAt: nowIso() });
+        changed = true;
+      }
+    });
+  }
+  if (!Array.isArray(db.otherIncomes)) {
+    db.otherIncomes = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.accountTransfers)) {
+    db.accountTransfers = [];
+    changed = true;
+  }
   return changed;
 }
 
+/** Map a payment method label (cash/card/mobile/cod/bank/bkash/nagad) to an account ID. */
+function accountIdForPaymentMethod(db, paymentMethod, explicitAccountId = "") {
+  ensureExpenseCollections(db);
+  if (explicitAccountId && db.accountingAccounts.some((a) => a.id === explicitAccountId)) {
+    return explicitAccountId;
+  }
+  const raw = String(paymentMethod || "").trim().toLowerCase();
+  if (!raw || raw === "cash" || raw === "cod") return "acc_cash";
+  if (raw === "bank" || raw === "bank transfer") return "acc_bank";
+  if (raw === "bkash" || raw === "mobile") return "acc_bkash";
+  if (raw === "nagad") return "acc_nagad";
+  if (raw === "card") return "acc_card";
+  const byName = db.accountingAccounts.find(
+    (a) => String(a.paymentMethod || "").toLowerCase() === raw || String(a.name || "").toLowerCase() === raw
+  );
+  return byName ? byName.id : "acc_cash";
+}
+
+function accountNameById(db, id) {
+  const found = (db.accountingAccounts || []).find((a) => a.id === id);
+  return found ? found.name : "Cash Register";
+}
+
+/* ---- Categories ---- */
 function listCategories(db) {
   ensureExpenseCollections(db);
   const counts = new Map();
@@ -144,6 +204,7 @@ function deleteCategory(db, rawName) {
   return { removed: name, categories: listCategories(db) };
 }
 
+/* ---- Receipts ---- */
 function saveReceiptAttachment(uploadsDir, expenseId, dataUrl, originalName = "") {
   if (!dataUrl || typeof dataUrl !== "string") return { url: "", name: "" };
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -183,6 +244,333 @@ function normalizePaymentMethod(raw) {
   return match || clean;
 }
 
+/* ---- Accounts & Balances ---- */
+function listAccountsWithBalances(db) {
+  ensureExpenseCollections(db);
+  const stats = new Map();
+  db.accountingAccounts.forEach((acc) => {
+    stats.set(acc.id, {
+      ...acc,
+      openingBalance: round2(acc.openingBalance || 0),
+      inflows: 0,
+      outflows: 0,
+      transfersIn: 0,
+      transfersOut: 0,
+      currentBalance: round2(acc.openingBalance || 0),
+    });
+  });
+
+  const addIn = (accId, amount) => {
+    const entry = stats.get(accId) || stats.get("acc_cash");
+    if (!entry) return;
+    entry.inflows = round2(entry.inflows + amount);
+  };
+  const addOut = (accId, amount) => {
+    const entry = stats.get(accId) || stats.get("acc_cash");
+    if (!entry) return;
+    entry.outflows = round2(entry.outflows + amount);
+  };
+
+  (db.posSales || []).forEach((sale) => {
+    const amt = round2(Number(sale.total) || 0);
+    if (amt <= 0) return;
+    addIn(accountIdForPaymentMethod(db, sale.paymentMethod), amt);
+  });
+
+  (db.orders || []).forEach((order) => {
+    if (order.status === "cancelled") return;
+    const amt = round2(Number(order.total ?? order.subtotal) || 0);
+    if (amt <= 0) return;
+    addIn(accountIdForPaymentMethod(db, order.paymentMethod), amt);
+  });
+
+  (db.otherIncomes || []).forEach((inc) => {
+    const amt = round2(Number(inc.amount) || 0);
+    if (amt <= 0) return;
+    addIn(accountIdForPaymentMethod(db, inc.paymentMethod, inc.accountId), amt);
+  });
+
+  (db.shopExpenses || []).forEach((exp) => {
+    const amt = round2(Number(exp.amount) || 0);
+    if (amt <= 0) return;
+    addOut(accountIdForPaymentMethod(db, exp.paymentMethod, exp.accountId), amt);
+  });
+
+  (db.accountTransfers || []).forEach((tr) => {
+    const amt = round2(Number(tr.amount) || 0);
+    if (amt <= 0) return;
+    const fromEntry = stats.get(tr.fromAccountId);
+    const toEntry = stats.get(tr.toAccountId);
+    if (fromEntry) fromEntry.transfersOut = round2(fromEntry.transfersOut + amt);
+    if (toEntry) toEntry.transfersIn = round2(toEntry.transfersIn + amt);
+  });
+
+  const accounts = [...stats.values()].map((entry) => ({
+    ...entry,
+    currentBalance: round2(
+      entry.openingBalance + entry.inflows + entry.transfersIn - entry.outflows - entry.transfersOut
+    ),
+  }));
+  const totalCashAndBank = round2(accounts.reduce((sum, a) => sum + a.currentBalance, 0));
+
+  // Inventory asset valuation at purchase cost (unsold stock on hand)
+  let inventoryUnits = 0;
+  let inventoryCostValue = 0;
+  let inventoryRetailValue = 0;
+  (db.inventoryItems || []).forEach((item) => {
+    const stock = Math.max(0, Number(item.stock) || 0);
+    if (!stock) return;
+    inventoryUnits += stock;
+    inventoryCostValue = round2(inventoryCostValue + stock * (Number(item.cost) || 0));
+    inventoryRetailValue = round2(inventoryRetailValue + stock * (Number(item.price) || 0));
+  });
+
+  return {
+    accounts,
+    totalCashAndBank,
+    inventoryValuation: {
+      units: inventoryUnits,
+      costValue: inventoryCostValue,
+      retailValue: inventoryRetailValue,
+    },
+    totalAssets: round2(totalCashAndBank + inventoryCostValue),
+  };
+}
+
+function createAccount(db, input = {}) {
+  ensureExpenseCollections(db);
+  const name = cleanText(input.name, 60);
+  if (name.length < 2) throw httpError(400, "Enter an account name.");
+  if (db.accountingAccounts.some((a) => a.name.toLowerCase() === name.toLowerCase())) {
+    throw httpError(409, `Account "${name}" already exists.`);
+  }
+  const type = ["cash", "bank", "mobile", "card", "other"].includes(String(input.type || "").toLowerCase())
+    ? String(input.type).toLowerCase()
+    : "bank";
+  const openingBalance = round2(Number(input.openingBalance) || 0);
+  const account = {
+    id: randomId("acc"),
+    name,
+    type,
+    paymentMethod: cleanText(input.paymentMethod, 40) || name,
+    openingBalance,
+    isDefault: false,
+    createdAt: nowIso(),
+  };
+  db.accountingAccounts.push(account);
+  return account;
+}
+
+function updateAccount(db, id, patch = {}) {
+  ensureExpenseCollections(db);
+  const acc = db.accountingAccounts.find((a) => a.id === id);
+  if (!acc) throw httpError(404, "Account not found.");
+  if (patch.name !== undefined && !acc.isDefault) {
+    const name = cleanText(patch.name, 60);
+    if (name.length < 2) throw httpError(400, "Enter an account name.");
+    acc.name = name;
+  }
+  if (patch.openingBalance !== undefined) {
+    const bal = round2(Number(patch.openingBalance));
+    if (!Number.isFinite(bal)) throw httpError(400, "Opening balance must be a number.");
+    acc.openingBalance = bal;
+  }
+  acc.updatedAt = nowIso();
+  return acc;
+}
+
+function deleteAccount(db, id) {
+  ensureExpenseCollections(db);
+  const acc = db.accountingAccounts.find((a) => a.id === id);
+  if (!acc) throw httpError(404, "Account not found.");
+  if (acc.isDefault) throw httpError(400, "Default accounts cannot be deleted.");
+  const used =
+    (db.shopExpenses || []).some((e) => e.accountId === id) ||
+    (db.otherIncomes || []).some((i) => i.accountId === id) ||
+    (db.accountTransfers || []).some((t) => t.fromAccountId === id || t.toAccountId === id);
+  if (used) throw httpError(409, "Cannot delete an account that has transactions.");
+  db.accountingAccounts = db.accountingAccounts.filter((a) => a.id !== id);
+  return acc;
+}
+
+/* ---- Account Transfers ---- */
+function listTransfers(db, filters = {}) {
+  ensureExpenseCollections(db);
+  const from = filters.from ? cleanDateYmd(filters.from, "From date") : "";
+  const to = filters.to ? cleanDateYmd(filters.to, "To date") : "";
+  let list = (db.accountTransfers || []).slice();
+  if (from) list = list.filter((t) => t.transferDate >= from);
+  if (to) list = list.filter((t) => t.transferDate <= to);
+  list.sort((a, b) => {
+    if (a.transferDate !== b.transferDate) return String(b.transferDate).localeCompare(String(a.transferDate));
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  return list.map((t) => ({
+    ...t,
+    fromAccountName: accountNameById(db, t.fromAccountId),
+    toAccountName: accountNameById(db, t.toAccountId),
+  }));
+}
+
+function createTransfer(db, input = {}, user) {
+  ensureExpenseCollections(db);
+  const fromAccountId = cleanText(input.fromAccountId, 40);
+  const toAccountId = cleanText(input.toAccountId, 40);
+  if (!db.accountingAccounts.some((a) => a.id === fromAccountId)) {
+    throw httpError(400, "Select a valid source account.");
+  }
+  if (!db.accountingAccounts.some((a) => a.id === toAccountId)) {
+    throw httpError(400, "Select a valid destination account.");
+  }
+  if (fromAccountId === toAccountId) {
+    throw httpError(400, "Source and destination accounts must be different.");
+  }
+  const amount = round2(Number(input.amount));
+  if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, "Transfer amount must be greater than 0.");
+  const transferDate = cleanDateYmd(input.transferDate || todayYmd(), "Transfer date");
+  const transfer = {
+    id: randomId("trf"),
+    fromAccountId,
+    toAccountId,
+    amount,
+    transferDate,
+    note: cleanText(input.note, 300),
+    reference: cleanText(input.reference, 80),
+    createdBy: user ? user.id : null,
+    createdAt: nowIso(),
+  };
+  db.accountTransfers.unshift(transfer);
+  return {
+    ...transfer,
+    fromAccountName: accountNameById(db, fromAccountId),
+    toAccountName: accountNameById(db, toAccountId),
+  };
+}
+
+function deleteTransfer(db, id) {
+  ensureExpenseCollections(db);
+  const idx = (db.accountTransfers || []).findIndex((t) => t.id === id);
+  if (idx === -1) throw httpError(404, "Transfer not found.");
+  const [removed] = db.accountTransfers.splice(idx, 1);
+  return removed;
+}
+
+/* ---- Other Income ---- */
+function listOtherIncomes(db, filters = {}) {
+  ensureExpenseCollections(db);
+  const from = filters.from ? cleanDateYmd(filters.from, "From date") : "";
+  const to = filters.to ? cleanDateYmd(filters.to, "To date") : "";
+  const category = cleanText(filters.category, 60).toLowerCase();
+  const q = cleanText(filters.q, 100).toLowerCase();
+  let list = (db.otherIncomes || []).slice();
+  if (from) list = list.filter((i) => i.incomeDate >= from);
+  if (to) list = list.filter((i) => i.incomeDate <= to);
+  if (category && category !== "all") {
+    list = list.filter((i) => String(i.category || "").toLowerCase() === category);
+  }
+  if (q) {
+    list = list.filter(
+      (i) =>
+        String(i.title || "").toLowerCase().includes(q) ||
+        String(i.category || "").toLowerCase().includes(q) ||
+        String(i.description || "").toLowerCase().includes(q)
+    );
+  }
+  list.sort((a, b) => {
+    if (a.incomeDate !== b.incomeDate) return String(b.incomeDate).localeCompare(String(a.incomeDate));
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  const totalAmount = round2(list.reduce((sum, i) => sum + (Number(i.amount) || 0), 0));
+  return {
+    incomes: list.map((i) => ({
+      ...i,
+      accountName: accountNameById(db, accountIdForPaymentMethod(db, i.paymentMethod, i.accountId)),
+    })),
+    totalAmount,
+    count: list.length,
+    categories: DEFAULT_INCOME_CATEGORIES,
+  };
+}
+
+function createOtherIncome(db, input = {}, user) {
+  ensureExpenseCollections(db);
+  const title = cleanText(input.title, 120);
+  if (title.length < 2) throw httpError(400, "Enter an income title.");
+  const category = cleanText(input.category, 60) || "Other Income";
+  const amount = round2(Number(input.amount));
+  if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, "Amount must be greater than 0.");
+  const incomeDate = cleanDateYmd(input.incomeDate || todayYmd(), "Income date");
+  const paymentMethod = normalizePaymentMethod(input.paymentMethod);
+  const accountId = accountIdForPaymentMethod(db, paymentMethod, input.accountId);
+  const isCapital =
+    Boolean(input.isCapital) || category.toLowerCase().includes("capital");
+  const now = nowIso();
+  const entry = {
+    id: randomId("inc"),
+    title,
+    category,
+    amount,
+    incomeDate,
+    paymentMethod,
+    accountId,
+    isCapital,
+    description: cleanText(input.description, 500),
+    reference: cleanText(input.reference, 80),
+    createdBy: user ? user.id : null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.otherIncomes.unshift(entry);
+  return { ...entry, accountName: accountNameById(db, accountId) };
+}
+
+function updateOtherIncome(db, id, patch = {}, user) {
+  ensureExpenseCollections(db);
+  const entry = (db.otherIncomes || []).find((i) => i.id === id);
+  if (!entry) throw httpError(404, "Income record not found.");
+  if (patch.title !== undefined) {
+    const title = cleanText(patch.title, 120);
+    if (title.length < 2) throw httpError(400, "Enter an income title.");
+    entry.title = title;
+  }
+  if (patch.category !== undefined) {
+    entry.category = cleanText(patch.category, 60) || "Other Income";
+  }
+  if (patch.amount !== undefined) {
+    const amount = round2(Number(patch.amount));
+    if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, "Amount must be greater than 0.");
+    entry.amount = amount;
+  }
+  if (patch.incomeDate !== undefined) {
+    entry.incomeDate = cleanDateYmd(patch.incomeDate, "Income date");
+  }
+  if (patch.paymentMethod !== undefined) {
+    entry.paymentMethod = normalizePaymentMethod(patch.paymentMethod);
+  }
+  if (patch.accountId !== undefined || patch.paymentMethod !== undefined) {
+    entry.accountId = accountIdForPaymentMethod(db, entry.paymentMethod, patch.accountId || "");
+  }
+  if (patch.isCapital !== undefined) {
+    entry.isCapital = Boolean(patch.isCapital);
+  } else if (patch.category !== undefined) {
+    entry.isCapital = entry.category.toLowerCase().includes("capital");
+  }
+  if (patch.description !== undefined) entry.description = cleanText(patch.description, 500);
+  if (patch.reference !== undefined) entry.reference = cleanText(patch.reference, 80);
+  entry.updatedAt = nowIso();
+  if (user) entry.updatedBy = user.id;
+  return { ...entry, accountName: accountNameById(db, entry.accountId) };
+}
+
+function deleteOtherIncome(db, id) {
+  ensureExpenseCollections(db);
+  const idx = (db.otherIncomes || []).findIndex((i) => i.id === id);
+  if (idx === -1) throw httpError(404, "Income record not found.");
+  const [removed] = db.otherIncomes.splice(idx, 1);
+  return removed;
+}
+
+/* ---- Expenses CRUD ---- */
 function listExpenses(db, filters = {}) {
   ensureExpenseCollections(db);
   const from = filters.from ? cleanDateYmd(filters.from, "From date") : "";
@@ -214,7 +602,14 @@ function listExpenses(db, filters = {}) {
     return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
   });
   const totalAmount = round2(list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0));
-  return { expenses: list, totalAmount, count: list.length };
+  return {
+    expenses: list.map((e) => ({
+      ...e,
+      accountName: accountNameById(db, accountIdForPaymentMethod(db, e.paymentMethod, e.accountId)),
+    })),
+    totalAmount,
+    count: list.length,
+  };
 }
 
 function createExpense(db, input = {}, user, uploadsDir) {
@@ -227,9 +622,9 @@ function createExpense(db, input = {}, user, uploadsDir) {
   if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, "Amount must be greater than 0.");
   const expenseDate = cleanDateYmd(input.expenseDate || todayYmd(), "Expense date");
   const paymentMethod = normalizePaymentMethod(input.paymentMethod);
+  const accountId = accountIdForPaymentMethod(db, paymentMethod, input.accountId);
   const description = cleanText(input.description, 500);
 
-  // Auto-register custom category if not already in the list
   if (!db.expenseCategories.some((c) => c.toLowerCase() === category.toLowerCase())) {
     db.expenseCategories.push(category);
   }
@@ -251,6 +646,7 @@ function createExpense(db, input = {}, user, uploadsDir) {
     amount,
     expenseDate,
     paymentMethod,
+    accountId,
     description,
     receiptUrl,
     receiptName,
@@ -260,7 +656,7 @@ function createExpense(db, input = {}, user, uploadsDir) {
     updatedAt: now,
   };
   db.shopExpenses.unshift(expense);
-  return expense;
+  return { ...expense, accountName: accountNameById(db, accountId) };
 }
 
 function updateExpense(db, id, patch = {}, user, uploadsDir) {
@@ -292,6 +688,9 @@ function updateExpense(db, id, patch = {}, user, uploadsDir) {
   if (patch.paymentMethod !== undefined) {
     expense.paymentMethod = normalizePaymentMethod(patch.paymentMethod);
   }
+  if (patch.accountId !== undefined || patch.paymentMethod !== undefined) {
+    expense.accountId = accountIdForPaymentMethod(db, expense.paymentMethod, patch.accountId || "");
+  }
   if (patch.description !== undefined) {
     expense.description = cleanText(patch.description, 500);
   }
@@ -310,7 +709,7 @@ function updateExpense(db, id, patch = {}, user, uploadsDir) {
 
   expense.updatedAt = nowIso();
   if (user) expense.updatedBy = user.id;
-  return expense;
+  return { ...expense, accountName: accountNameById(db, expense.accountId) };
 }
 
 function deleteExpense(db, id, uploadsDir) {
@@ -322,7 +721,188 @@ function deleteExpense(db, id, uploadsDir) {
   return removed;
 }
 
-/** Build fast lookup maps for fallback unit cost when an older sale/order line lacks cost. */
+/* ---- Unified General Ledger (Money In / Money Out / Running Balance) ---- */
+function buildLedger(db, filters = {}) {
+  ensureExpenseCollections(db);
+  const from = filters.from ? cleanDateYmd(filters.from, "From date") : "";
+  const to = filters.to ? cleanDateYmd(filters.to, "To date") : "";
+  const accountId = cleanText(filters.accountId, 40);
+  const type = cleanText(filters.type, 30).toLowerCase();
+  const q = cleanText(filters.q, 100).toLowerCase();
+
+  const entries = [];
+
+  (db.posSales || []).forEach((sale) => {
+    const date = toYmd(sale.createdAt);
+    const accId = accountIdForPaymentMethod(db, sale.paymentMethod);
+    const qty = (sale.items || []).reduce((s, l) => s + (Number(l.qty) || 0), 0);
+    entries.push({
+      id: `led_pos_${sale.id}`,
+      date,
+      createdAt: sale.createdAt || "",
+      type: "pos_sale",
+      typeLabel: "POS Sale",
+      title: `POS Receipt ${sale.receiptNo || sale.id}`,
+      category: "Product Sales",
+      detail: `${qty} pc${qty === 1 ? "" : "s"}${sale.customerPhone ? ` · ${sale.customerPhone}` : ""}`,
+      accountId: accId,
+      accountName: accountNameById(db, accId),
+      credit: round2(Number(sale.total) || 0),
+      debit: 0,
+      reference: sale.receiptNo || sale.id,
+    });
+  });
+
+  (db.orders || []).forEach((order) => {
+    if (order.status === "cancelled") return;
+    const date = toYmd(order.createdAt);
+    const accId = accountIdForPaymentMethod(db, order.paymentMethod);
+    const qty = (order.items || []).reduce((s, l) => s + (Number(l.qty) || 0), 0);
+    entries.push({
+      id: `led_ord_${order.id}`,
+      date,
+      createdAt: order.createdAt || "",
+      type: "online_sale",
+      typeLabel: "Online Order",
+      title: `Order ${order.id}`,
+      category: "Online Sales",
+      detail: `${qty} pc${qty === 1 ? "" : "s"} · ${order.name || order.email || ""}`,
+      accountId: accId,
+      accountName: accountNameById(db, accId),
+      credit: round2(Number(order.total ?? order.subtotal) || 0),
+      debit: 0,
+      reference: order.id,
+    });
+  });
+
+  (db.otherIncomes || []).forEach((inc) => {
+    const accId = accountIdForPaymentMethod(db, inc.paymentMethod, inc.accountId);
+    entries.push({
+      id: `led_inc_${inc.id}`,
+      date: inc.incomeDate,
+      createdAt: inc.createdAt || "",
+      type: inc.isCapital ? "capital" : "other_income",
+      typeLabel: inc.isCapital ? "Capital Deposit" : "Other Income",
+      title: inc.title,
+      category: inc.category || "Other Income",
+      detail: inc.description || "",
+      accountId: accId,
+      accountName: accountNameById(db, accId),
+      credit: round2(Number(inc.amount) || 0),
+      debit: 0,
+      reference: inc.reference || inc.id,
+    });
+  });
+
+  (db.shopExpenses || []).forEach((exp) => {
+    const accId = accountIdForPaymentMethod(db, exp.paymentMethod, exp.accountId);
+    entries.push({
+      id: `led_exp_${exp.id}`,
+      date: exp.expenseDate,
+      createdAt: exp.createdAt || "",
+      type: "expense",
+      typeLabel: "Expense",
+      title: exp.title,
+      category: exp.category || "Other Expenses",
+      detail: exp.description || "",
+      accountId: accId,
+      accountName: accountNameById(db, accId),
+      credit: 0,
+      debit: round2(Number(exp.amount) || 0),
+      reference: exp.id,
+      receiptUrl: exp.receiptUrl || "",
+    });
+  });
+
+  (db.accountTransfers || []).forEach((tr) => {
+    const fromName = accountNameById(db, tr.fromAccountId);
+    const toName = accountNameById(db, tr.toAccountId);
+    if (!accountId || accountId === "all" || accountId === tr.fromAccountId) {
+      entries.push({
+        id: `led_trf_out_${tr.id}`,
+        date: tr.transferDate,
+        createdAt: tr.createdAt || "",
+        type: "transfer",
+        typeLabel: "Transfer Out",
+        title: `Transfer → ${toName}`,
+        category: "Account Transfer",
+        detail: tr.note || "",
+        accountId: tr.fromAccountId,
+        accountName: fromName,
+        credit: 0,
+        debit: round2(Number(tr.amount) || 0),
+        reference: tr.reference || tr.id,
+      });
+    }
+    if (!accountId || accountId === "all" || accountId === tr.toAccountId) {
+      entries.push({
+        id: `led_trf_in_${tr.id}`,
+        date: tr.transferDate,
+        createdAt: tr.createdAt || "",
+        type: "transfer",
+        typeLabel: "Transfer In",
+        title: `Transfer ← ${fromName}`,
+        category: "Account Transfer",
+        detail: tr.note || "",
+        accountId: tr.toAccountId,
+        accountName: toName,
+        credit: round2(Number(tr.amount) || 0),
+        debit: 0,
+        reference: tr.reference || tr.id,
+      });
+    }
+  });
+
+  // Sort ascending first to compute accurate running balance
+  entries.sort((a, b) => {
+    if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
+    return String(a.createdAt).localeCompare(String(b.createdAt));
+  });
+
+  let filtered = entries;
+  if (accountId && accountId !== "all") {
+    filtered = filtered.filter((e) => e.accountId === accountId);
+  }
+  if (type && type !== "all") {
+    filtered = filtered.filter((e) => e.type === type);
+  }
+  if (from) filtered = filtered.filter((e) => e.date >= from);
+  if (to) filtered = filtered.filter((e) => e.date <= to);
+  if (q) {
+    filtered = filtered.filter(
+      (e) =>
+        String(e.title || "").toLowerCase().includes(q) ||
+        String(e.category || "").toLowerCase().includes(q) ||
+        String(e.detail || "").toLowerCase().includes(q) ||
+        String(e.accountName || "").toLowerCase().includes(q) ||
+        String(e.reference || "").toLowerCase().includes(q)
+    );
+  }
+
+  let running = 0;
+  if (accountId && accountId !== "all") {
+    const acc = (db.accountingAccounts || []).find((a) => a.id === accountId);
+    running = round2(acc?.openingBalance || 0);
+  }
+  let totalCredit = 0;
+  let totalDebit = 0;
+  const withBalance = filtered.map((e) => {
+    totalCredit = round2(totalCredit + e.credit);
+    totalDebit = round2(totalDebit + e.debit);
+    running = round2(running + e.credit - e.debit);
+    return { ...e, runningBalance: running };
+  });
+
+  return {
+    entries: withBalance.reverse(), // newest first for display
+    totalCredit,
+    totalDebit,
+    netFlow: round2(totalCredit - totalDebit),
+    count: withBalance.length,
+  };
+}
+
+/* ---- Profit & Loss Report ---- */
 function buildInventoryCostLookup(db) {
   const byId = new Map();
   const byStyle = new Map();
@@ -350,18 +930,17 @@ function resolveLineUnitCost(line, costLookup) {
   return 0;
 }
 
-/** ISO week bucket key (Monday of the week, YYYY-MM-DD). */
 function weekStartYmd(ymd) {
   const date = new Date(`${ymd}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return ymd;
-  const day = date.getUTCDay(); // 0 = Sun ... 6 = Sat
-  const diff = (day + 6) % 7; // days since Monday
+  const day = date.getUTCDay();
+  const diff = (day + 6) % 7;
   date.setUTCDate(date.getUTCDate() - diff);
   return date.toISOString().slice(0, 10);
 }
 
 function monthKey(ymd) {
-  return String(ymd || "").slice(0, 7); // YYYY-MM
+  return String(ymd || "").slice(0, 7);
 }
 
 function bucketFor(ymd, granularity) {
@@ -373,9 +952,7 @@ function bucketFor(ymd, granularity) {
 function defaultRangeForPeriod(period) {
   const today = new Date();
   const end = todayYmd();
-  if (period === "daily") {
-    return { from: end, to: end, granularity: "daily" };
-  }
+  if (period === "daily") return { from: end, to: end, granularity: "daily" };
   if (period === "weekly") {
     const start = new Date(today);
     start.setDate(start.getDate() - 6);
@@ -385,21 +962,11 @@ function defaultRangeForPeriod(period) {
     const start = new Date(today.getFullYear(), today.getMonth(), 1);
     return { from: toYmd(start), to: end, granularity: "daily" };
   }
-  // custom / default: last 30 days
   const start = new Date(today);
   start.setDate(start.getDate() - 29);
   return { from: toYmd(start), to: end, granularity: "daily" };
 }
 
-/**
- * Profit & Loss Report
- * Strict calculation logic:
- *   - Product purchase cost = sum(unitCost * qtySold) for sold products only.
- *   - Shop operating expenses are stored separately and matched by expenseDate.
- *   - Product purchase cost is NEVER counted again as an operating expense.
- *   - Gross Profit = Total Sales - Sold Products Cost
- *   - Net Profit   = Gross Profit - Total Operating Expenses
- */
 function buildProfitLossReport(db, query = {}) {
   ensureExpenseCollections(db);
   const period = ["daily", "weekly", "monthly", "custom"].includes(String(query.period || "").toLowerCase())
@@ -418,13 +985,9 @@ function buildProfitLossReport(db, query = {}) {
     ? String(query.groupBy).toLowerCase()
     : from === to
       ? "daily"
-      : period === "monthly"
-        ? "daily"
-        : period === "weekly"
-          ? "daily"
-          : (new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 86400000 > 90
-            ? "monthly"
-            : "daily";
+      : (new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 86400000 > 90
+        ? "monthly"
+        : "daily";
 
   const costLookup = buildInventoryCostLookup(db);
   const timelineMap = new Map();
@@ -433,6 +996,7 @@ function buildProfitLossReport(db, query = {}) {
       timelineMap.set(key, {
         period: key,
         sales: 0,
+        otherIncome: 0,
         productCost: 0,
         grossProfit: 0,
         operatingExpenses: 0,
@@ -488,7 +1052,6 @@ function buildProfitLossReport(db, query = {}) {
       if (order.status === "cancelled") return;
       const ymd = toYmd(order.createdAt);
       if (!ymd || ymd < from || ymd > to) return;
-      // Use product subtotal (or total if subtotal absent) so shipping pass-through doesn't distort product margin
       const orderSales = round2(Number(order.subtotal ?? order.total) || 0);
       let orderCost = 0;
       let orderUnits = 0;
@@ -512,6 +1075,21 @@ function buildProfitLossReport(db, query = {}) {
       row.unitsSold += orderUnits;
     });
   }
+
+  // Other operating income (excludes Owner Capital Deposits, which are equity, not profit)
+  let otherOperatingIncome = 0;
+  let capitalDeposits = 0;
+  const otherIncomesInRange = (db.otherIncomes || []).filter((i) => i.incomeDate >= from && i.incomeDate <= to);
+  otherIncomesInRange.forEach((inc) => {
+    const amt = round2(Number(inc.amount) || 0);
+    if (inc.isCapital) {
+      capitalDeposits = round2(capitalDeposits + amt);
+    } else {
+      otherOperatingIncome = round2(otherOperatingIncome + amt);
+      const row = ensureBucket(bucketFor(inc.incomeDate, groupBy));
+      row.otherIncome = round2(row.otherIncome + amt);
+    }
+  });
 
   // Operating expenses in [from, to] by expenseDate
   const expenses = (db.shopExpenses || [])
@@ -549,14 +1127,16 @@ function buildProfitLossReport(db, query = {}) {
   const totalSales = round2(posSalesTotal + onlineSalesTotal);
   const totalProductCost = round2(posProductCost + onlineProductCost);
   const grossProfit = round2(totalSales - totalProductCost);
-  const netProfit = round2(grossProfit - totalOperatingExpenses);
+  const totalIncome = round2(grossProfit + otherOperatingIncome);
+  const netProfit = round2(totalIncome - totalOperatingExpenses);
   const grossMarginPct = totalSales > 0 ? round2((grossProfit / totalSales) * 100) : 0;
-  const netMarginPct = totalSales > 0 ? round2((netProfit / totalSales) * 100) : 0;
+  const totalRevenue = round2(totalSales + otherOperatingIncome);
+  const netMarginPct = totalRevenue > 0 ? round2((netProfit / totalRevenue) * 100) : 0;
 
   const timeline = [...timelineMap.values()]
     .map((row) => {
       const gp = round2(row.sales - row.productCost);
-      const np = round2(gp - row.operatingExpenses);
+      const np = round2(gp + row.otherIncome - row.operatingExpenses);
       return { ...row, grossProfit: gp, netProfit: np };
     })
     .sort((a, b) => String(a.period).localeCompare(String(b.period)));
@@ -569,6 +1149,7 @@ function buildProfitLossReport(db, query = {}) {
     .sort((a, b) => b.amount - a.amount);
 
   const expensesByPaymentMethod = [...payMap.values()].sort((a, b) => b.amount - a.amount);
+  const balanceSheet = listAccountsWithBalances(db);
 
   return {
     period,
@@ -578,6 +1159,9 @@ function buildProfitLossReport(db, query = {}) {
     to,
     summary: {
       totalSales,
+      otherOperatingIncome,
+      capitalDeposits,
+      totalRevenue,
       totalProductCost,
       grossProfit,
       grossMarginPct,
@@ -604,6 +1188,7 @@ function buildProfitLossReport(db, query = {}) {
         unitsSold: onlineUnitsSold,
       },
     },
+    balanceSheet,
     expensesByCategory,
     expensesByPaymentMethod,
     timeline,
@@ -613,14 +1198,28 @@ function buildProfitLossReport(db, query = {}) {
 
 module.exports = {
   DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
   PAYMENT_METHODS,
+  DEFAULT_ACCOUNTS,
   ensureExpenseCollections,
   listCategories,
   addCategory,
   deleteCategory,
+  listAccountsWithBalances,
+  createAccount,
+  updateAccount,
+  deleteAccount,
+  listTransfers,
+  createTransfer,
+  deleteTransfer,
+  listOtherIncomes,
+  createOtherIncome,
+  updateOtherIncome,
+  deleteOtherIncome,
   listExpenses,
   createExpense,
   updateExpense,
   deleteExpense,
+  buildLedger,
   buildProfitLossReport,
 };
