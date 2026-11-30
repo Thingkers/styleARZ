@@ -33,8 +33,7 @@ export default function HeroOfferDeckFlip({ deck }) {
   return (
     <div className={`hero-offer-deck ${entered ? "is-in" : ""}`} aria-label={deck.headline || "Current offers"}>
       <div className="hero-offer-deck-head">
-        <p className="hero-offer-kicker">Grand opening</p>
-        <h2 className="hero-offer-title">{deck.headline || "Grand Opening Offer"}</h2>
+        <h2 className="hero-offer-title">{deck.headline || "Current offer"}</h2>
         {deck.note ? <p className="hero-offer-note">{deck.note}</p> : null}
       </div>
 
