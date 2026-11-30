@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
+import { useAuth } from "../../context/AuthContext";
+import { isSuperAdmin } from "../../roles";
 import { money, prettyDateTime } from "../../format";
 import { Empty, Loading } from "../../components/ui";
 import InvoicePanel from "../../pos/InvoicePanel";
@@ -54,6 +56,8 @@ function unitCount(sale) {
 }
 
 export default function PosSales() {
+  const { user } = useAuth();
+  const owner = isSuperAdmin(user);
   const [sales, setSales] = useState(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -380,14 +384,16 @@ export default function PosSales() {
                       <button type="button" className="btn solid" onClick={() => setInvoiceSale(sale)}>
                         Invoice · print / SMS
                       </button>
-                      <button
-                        type="button"
-                        className="btn line"
-                        disabled={deletingId === sale.id}
-                        onClick={() => deleteSale(sale)}
-                      >
-                        {deletingId === sale.id ? "Deleting…" : "Delete sale"}
-                      </button>
+                      {owner && (
+                        <button
+                          type="button"
+                          className="btn line"
+                          disabled={deletingId === sale.id}
+                          onClick={() => deleteSale(sale)}
+                        >
+                          {deletingId === sale.id ? "Deleting…" : "Delete sale"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </details>

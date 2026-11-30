@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
+import { useAuth } from "../../context/AuthContext";
+import { isSuperAdmin } from "../../roles";
 import { money, prettyDate } from "../../format";
 import { Empty, Loading } from "../../components/ui";
 import ItemPhoto from "./ItemPhoto";
@@ -210,6 +212,8 @@ function useSuggestions() {
 }
 
 export function InventoryList() {
+  const { user } = useAuth();
+  const owner = isSuperAdmin(user);
   const navigate = useNavigate();
   const location = useLocation();
   const [items, setItems] = useState(null);
@@ -448,7 +452,7 @@ export function InventoryList() {
     event.preventDefault();
     const code = query.trim().toUpperCase();
     const match = items.find((item) => item.barcode.toUpperCase() === code || item.sku.toUpperCase() === code);
-    if (match) navigate(`/admin/inventory/${match.id}`);
+    if (match && owner) navigate(`/admin/inventory/${match.id}`);
   }
 
   async function remove(item) {
@@ -509,18 +513,22 @@ export function InventoryList() {
             Low stock ({lowCount})
           </button>
         </div>
-        <button className="btn line" type="button" disabled={importing} onClick={importCatalog}>
-          {importing ? "Importing…" : "Import shop products"}
-        </button>
-        <button className="btn line" type="button" disabled={beautifying || !items?.length} onClick={beautifyExistingPhotos}>
-          {beautifying && beautifyProgress.startsWith("Beautifying") ? beautifyProgress : "Beautify existing photos"}
-        </button>
-        <button className="btn line" type="button" disabled={beautifying || !items?.length} onClick={restoreOriginalPhotos}>
-          {beautifying && beautifyProgress.startsWith("Restoring") ? beautifyProgress : "Restore original photos"}
-        </button>
-        <Link className="btn line" to="/admin/barcodes">
-          Print labels
-        </Link>
+        {owner && (
+          <>
+            <button className="btn line" type="button" disabled={importing} onClick={importCatalog}>
+              {importing ? "Importing…" : "Import shop products"}
+            </button>
+            <button className="btn line" type="button" disabled={beautifying || !items?.length} onClick={beautifyExistingPhotos}>
+              {beautifying && beautifyProgress.startsWith("Beautifying") ? beautifyProgress : "Beautify existing photos"}
+            </button>
+            <button className="btn line" type="button" disabled={beautifying || !items?.length} onClick={restoreOriginalPhotos}>
+              {beautifying && beautifyProgress.startsWith("Restoring") ? beautifyProgress : "Restore original photos"}
+            </button>
+            <Link className="btn line" to="/admin/barcodes">
+              Print labels
+            </Link>
+          </>
+        )}
         <Link className="btn solid" to="/admin/inventory/new">
           Add item
         </Link>
@@ -536,9 +544,11 @@ export function InventoryList() {
           text="The online shop catalog is separate from POS inventory. Import shop products to create barcodes, or add a new floor item with a photo."
           action={
             <>
-              <button className="btn solid" type="button" disabled={importing} onClick={importCatalog}>
-                {importing ? "Importing…" : "Import shop products"}
-              </button>
+              {owner && (
+                <button className="btn solid" type="button" disabled={importing} onClick={importCatalog}>
+                  {importing ? "Importing…" : "Import shop products"}
+                </button>
+              )}
               <Link className="btn line" to="/admin/inventory/new">
                 Add your first item
               </Link>
@@ -578,10 +588,12 @@ export function InventoryList() {
                 </button>
                 {open && (
                   <div className="inv-group-body">
-                    <div className="inv-group-tools">
-                      <Link to={`/admin/inventory/${primary.id}`}>Open</Link>
-                      <Link to={`/admin/barcodes?ids=${encodeURIComponent(sizeIds)}`}>All labels</Link>
-                    </div>
+                    {owner && (
+                      <div className="inv-group-tools">
+                        <Link to={`/admin/inventory/${primary.id}`}>Open</Link>
+                        <Link to={`/admin/barcodes?ids=${encodeURIComponent(sizeIds)}`}>All labels</Link>
+                      </div>
+                    )}
                     <ul className="inv-size-list">
                       {group.variants.map((item) => {
                         const level = stockLevel(item.stock);
@@ -592,23 +604,27 @@ export function InventoryList() {
                             <strong className="inv-price">{money(item.price)}</strong>
                             <div className="inv-size-tools">
                               <span className={`inv-stock is-${level}`}>{stockText(item.stock)}</span>
-                              <Link to={`/admin/inventory/${item.id}`} aria-label={`Edit ${item.name} ${item.size}`}>
-                                Edit
-                              </Link>
-                              <Link
-                                to={`/admin/barcodes?ids=${encodeURIComponent(item.id)}`}
-                                aria-label={`Barcode for ${item.name} ${item.size}`}
-                              >
-                                Barcode
-                              </Link>
-                              <button
-                                type="button"
-                                className="text-link inv-danger"
-                                onClick={() => remove(item)}
-                                aria-label={`Delete ${item.name} ${item.size}`}
-                              >
-                                Delete
-                              </button>
+                              {owner && (
+                                <>
+                                  <Link to={`/admin/inventory/${item.id}`} aria-label={`Edit ${item.name} ${item.size}`}>
+                                    Edit
+                                  </Link>
+                                  <Link
+                                    to={`/admin/barcodes?ids=${encodeURIComponent(item.id)}`}
+                                    aria-label={`Barcode for ${item.name} ${item.size}`}
+                                  >
+                                    Barcode
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    className="text-link inv-danger"
+                                    onClick={() => remove(item)}
+                                    aria-label={`Delete ${item.name} ${item.size}`}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </li>
                         );
@@ -930,6 +946,8 @@ export function InventoryEditor() {
 }
 
 function AddItem() {
+  const { user } = useAuth();
+  const owner = isSuperAdmin(user);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const suggestions = useSuggestions();
@@ -1016,7 +1034,7 @@ function AddItem() {
       created.length === 1
         ? `${created[0].name} saved with barcode ${created[0].barcode}.`
         : `${created.length} sizes saved (${created.map((item) => item.size).join(", ")}). Each has its own barcode.`;
-    navigate(`/admin/barcodes?ids=${encodeURIComponent(ids)}`, {
+    navigate(owner ? `/admin/barcodes?ids=${encodeURIComponent(ids)}` : "/admin/inventory", {
       replace: true,
       state: { notice },
     });

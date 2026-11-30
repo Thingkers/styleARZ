@@ -19,16 +19,6 @@ import Settings from "./admin/Settings";
 import PrinterRolls from "./admin/PrinterRolls";
 import ProductDetails from "./admin/ProductDetails";
 import { printPackingSlip } from "./admin/printPackingSlip";
-
-// Accounting now lives in its own app with its own database.
-const ACCOUNTING_URL = "https://accountings.stylearz.com";
-
-function ExternalRedirect({ url }) {
-  useEffect(() => {
-    window.location.replace(url);
-  }, [url]);
-  return <p className="muted">Opening Accounting…</p>;
-}
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
 import Messages from "./admin/Messages";
@@ -46,13 +36,14 @@ const ADMIN_SECTIONS = [
     label: "Dashboard",
     match: (path) => path === "/admin" || path === "/admin/",
     links: [
-      { to: "/admin", end: true, label: "Overview", hint: "Stats & low stock" },
-      { to: "/pos", label: "Open POS", hint: "Till & barcode sales", external: false },
+      { to: "/admin", end: true, label: "Overview", hint: "Stats & low stock", staffLabel: "Staff home", staffHint: "POS & add products" },
+      { to: "/pos", label: "Open POS", hint: "Till & barcode sales" },
     ],
   },
   {
     id: "storefront",
     label: "Storefront",
+    ownerOnly: true,
     match: (path) =>
       path.startsWith("/admin/home") ||
       path.startsWith("/admin/products") ||
@@ -74,9 +65,10 @@ const ADMIN_SECTIONS = [
       path.startsWith("/admin/labels") ||
       path.startsWith("/admin/barcodes"),
     links: [
-      { to: "/admin/inventory", label: "Inventory", hint: "Stock & variants" },
-      { to: "/admin/labels", label: "Quick Labels", hint: "Shelf tags" },
-      { to: "/admin/barcodes", label: "Barcodes", hint: "Print codes" },
+      { to: "/admin/inventory/new", label: "Add product", hint: "Create new product", staffOnly: true },
+      { to: "/admin/inventory", end: true, label: "Inventory", hint: "Stock & variants", staffHint: "View stock & add new" },
+      { to: "/admin/labels", label: "Quick Labels", hint: "Shelf tags", ownerOnly: true },
+      { to: "/admin/barcodes", label: "Barcodes", hint: "Print codes", ownerOnly: true },
     ],
   },
   {
@@ -86,18 +78,8 @@ const ADMIN_SECTIONS = [
       path.startsWith("/admin/pos-sales") ||
       path.startsWith("/admin/orders"),
     links: [
-      { to: "/admin/pos-sales", label: "POS sales", hint: "Receipts & deletes" },
-      { to: "/admin/orders", label: "Orders", hint: "Online checkout" },
-    ],
-  },
-  {
-    id: "accounting",
-    label: "Accounting",
-    match: (path) =>
-      path.startsWith("/admin/accounting") ||
-      path.startsWith("/admin/expenses"),
-    links: [
-      { to: ACCOUNTING_URL, external: true, label: "Open Accounting", hint: "P&L, ledger, expenses & accounts" },
+      { to: "/admin/pos-sales", label: "POS sales", hint: "Receipts & deletes", staffHint: "Receipts & invoices" },
+      { to: "/admin/orders", label: "Orders", hint: "Online checkout", ownerOnly: true },
     ],
   },
   {
@@ -192,27 +174,23 @@ function AdminAccordionNav({ owner }) {
               <span className="admin-acc-chevron" aria-hidden="true" />
             </button>
             <div className="admin-acc-panel" hidden={!open}>
-              {section.links.map((link) => {
-                if (link.external) {
+              {section.links
+                .filter((link) => (!link.ownerOnly || owner) && (!link.staffOnly || !owner))
+                .map((link) => {
+                  const label = !owner && link.staffLabel ? link.staffLabel : link.label;
+                  const hint = !owner && link.staffHint ? link.staffHint : link.hint;
                   return (
-                    <a key={link.to} href={link.to} className="admin-acc-link">
-                      <strong>{link.label}</strong>
-                      {link.hint ? <span>{link.hint}</span> : null}
-                    </a>
+                    <NavLink
+                      key={link.to}
+                      to={link.to}
+                      end={Boolean(link.end)}
+                      className={({ isActive }) => `admin-acc-link${isActive ? " is-active" : ""}`}
+                    >
+                      <strong>{label}</strong>
+                      {hint ? <span>{hint}</span> : null}
+                    </NavLink>
                   );
-                }
-                return (
-                  <NavLink
-                    key={link.to}
-                    to={link.to}
-                    end={Boolean(link.end)}
-                    className={({ isActive }) => `admin-acc-link${isActive ? " is-active" : ""}`}
-                  >
-                    <strong>{link.label}</strong>
-                    {link.hint ? <span>{link.hint}</span> : null}
-                  </NavLink>
-                );
-              })}
+                })}
             </div>
           </div>
         );
@@ -243,16 +221,11 @@ function AdminShell() {
           <h1>Dashboard</h1>
           <p className="admin-dash-lede">
             {owner
-              ? "Shop owner — operations and full configuration."
-              : "Staff — inventory, sales, and storefront day-to-day."}
+              ? "Shop owner — full control over products, sales, and configuration."
+              : "Admin Staff — create new sales and add new products."}
           </p>
         </div>
-        <div className="admin-dash-head-right">
-          <a className="admin-dash-acct-link" href={ACCOUNTING_URL}>
-            Accounting
-          </a>
-          <div className="admin-dash-badge">{owner ? "Superadmin" : "Admin"}</div>
-        </div>
+        <div className="admin-dash-badge">{owner ? "Superadmin" : "Admin Staff"}</div>
       </header>
 
       <div className="admin-dash-layout">
@@ -261,23 +234,98 @@ function AdminShell() {
         </aside>
         <div className="admin-dash-main">
           <Routes>
-            <Route index element={<Overview />} />
-            <Route path="home" element={<HomeCollections />} />
-            <Route path="home-products" element={<HomeProducts />} />
+            <Route index element={owner ? <Overview /> : <StaffDashboard />} />
+            <Route
+              path="home"
+              element={
+                <RequireSuperAdmin>
+                  <HomeCollections />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="home-products"
+              element={
+                <RequireSuperAdmin>
+                  <HomeProducts />
+                </RequireSuperAdmin>
+              }
+            />
             <Route path="inventory" element={<InventoryList />} />
             <Route path="inventory/new" element={<InventoryEditor />} />
-            <Route path="inventory/:id" element={<InventoryEditor />} />
-            <Route path="labels" element={<Labels />} />
-            <Route path="labels/capture" element={<LabelCapture />} />
-            <Route path="barcodes" element={<Barcodes />} />
-            <Route path="printer" element={<PrinterRolls />} />
+            <Route
+              path="inventory/:id"
+              element={
+                <RequireSuperAdmin>
+                  <InventoryEditor />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="labels"
+              element={
+                <RequireSuperAdmin>
+                  <Labels />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="labels/capture"
+              element={
+                <RequireSuperAdmin>
+                  <LabelCapture />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="barcodes"
+              element={
+                <RequireSuperAdmin>
+                  <Barcodes />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="printer"
+              element={
+                <RequireSuperAdmin>
+                  <PrinterRolls />
+                </RequireSuperAdmin>
+              }
+            />
             <Route path="pos-sales" element={<PosSales />} />
-            <Route path="accounting" element={<ExternalRedirect url={ACCOUNTING_URL} />} />
-            <Route path="expenses" element={<ExternalRedirect url={ACCOUNTING_URL} />} />
-            <Route path="products" element={<Products />} />
-            <Route path="product-details" element={<ProductDetails />} />
-            <Route path="orders" element={<Orders />} />
-            <Route path="moderation" element={<Moderation />} />
+            <Route
+              path="products"
+              element={
+                <RequireSuperAdmin>
+                  <Products />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="product-details"
+              element={
+                <RequireSuperAdmin>
+                  <ProductDetails />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="orders"
+              element={
+                <RequireSuperAdmin>
+                  <Orders />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="moderation"
+              element={
+                <RequireSuperAdmin>
+                  <Moderation />
+                </RequireSuperAdmin>
+              }
+            />
             <Route
               path="categories"
               element={
@@ -336,6 +384,47 @@ function AdminShell() {
 export default function Admin() {
   useDocumentTitle("styleARZ");
   return <AdminShell />;
+}
+
+function StaffDashboard() {
+  return (
+    <div>
+      <div className="admin-overview-top">
+        <div>
+          <p className="kicker">Admin Staff</p>
+          <h2>Counter &amp; Products</h2>
+          <p className="muted">You can create new POS sales and add new products.</p>
+        </div>
+        <div className="admin-overview-actions">
+          <Link to="/pos" className="btn solid">
+            Open POS (New Sale)
+          </Link>
+          <Link to="/admin/inventory/new" className="btn line">
+            Add new product
+          </Link>
+        </div>
+      </div>
+
+      <div className="admin-quick-grid">
+        <Link to="/pos" className="admin-quick-card">
+          <strong>New Sale (POS)</strong>
+          <span>Scan barcodes &amp; ring up sales</span>
+        </Link>
+        <Link to="/admin/inventory/new" className="admin-quick-card">
+          <strong>Add New Product</strong>
+          <span>Add items with photo &amp; sizes</span>
+        </Link>
+        <Link to="/admin/pos-sales" className="admin-quick-card">
+          <strong>POS Sales</strong>
+          <span>View receipts &amp; print invoices</span>
+        </Link>
+        <Link to="/admin/inventory" className="admin-quick-card">
+          <strong>Inventory</strong>
+          <span>Browse current stock</span>
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 function Overview() {
@@ -456,10 +545,6 @@ function Overview() {
           <strong>POS sales</strong>
           <span>Receipts and invoices</span>
         </Link>
-        <a href={ACCOUNTING_URL} className="admin-quick-card">
-          <strong>Accounting</strong>
-          <span>Accounts, Ledger &amp; P&amp;L</span>
-        </a>
         <Link to="/admin/home-products" className="admin-quick-card">
           <strong>Home products</strong>
           <span>Display merchandising</span>

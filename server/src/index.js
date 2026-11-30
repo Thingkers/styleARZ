@@ -681,7 +681,7 @@ app.get("/api/admin/printer", requireAdmin, async (req, res) => {
   res.json({ printer: normalizePrinter(db.settings?.printer) });
 });
 
-app.put("/api/admin/printer", requireAdmin, handle(async (req, res) => {
+app.put("/api/admin/printer", requireSuperAdmin, handle(async (req, res) => {
   const printer = normalizePrinter(req.body && req.body.printer);
   db.settings = {
     ...(db.settings && typeof db.settings === "object" ? db.settings : {}),
@@ -801,7 +801,7 @@ app.get("/api/admin/offers/customers", requireSuperAdmin, handle(async (req, res
   });
 }));
 
-app.get("/api/admin/overview", requireAdmin, async (req, res) => {
+app.get("/api/admin/overview", requireSuperAdmin, async (req, res) => {
   const liveOrders = db.orders.filter((order) => order.status !== "cancelled");
   const revenue = liveOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
   const posSales = db.posSales || [];
@@ -871,7 +871,7 @@ app.get("/api/admin/overview", requireAdmin, async (req, res) => {
   });
 });
 
-app.get("/api/admin/orders", requireAdmin, async (req, res) => {
+app.get("/api/admin/orders", requireSuperAdmin, async (req, res) => {
   res.json({ orders: db.orders });
 });
 
@@ -908,7 +908,7 @@ function orderStatusMessage(order) {
   }
 }
 
-app.patch("/api/admin/orders/:id", requireAdmin, handle(async (req, res) => {
+app.patch("/api/admin/orders/:id", requireSuperAdmin, handle(async (req, res) => {
   const order = db.orders.find((entry) => entry.id === req.params.id);
   if (!order) return fail(res, 404, "Order not found.");
   const allowed = ["confirmed", "packing", "shipped", "delivered", "cancelled"];
@@ -972,7 +972,7 @@ app.patch("/api/admin/orders/:id", requireAdmin, handle(async (req, res) => {
   res.json({ order, sms: smsResult });
 }));
 
-app.post("/api/admin/orders/:id/sms", requireAdmin, handle(async (req, res) => {
+app.post("/api/admin/orders/:id/sms", requireSuperAdmin, handle(async (req, res) => {
   const order = db.orders.find((entry) => entry.id === req.params.id);
   if (!order) return fail(res, 404, "Order not found.");
   const phone = String((req.body && req.body.phone) || order.phone || "").trim();
@@ -985,7 +985,7 @@ app.post("/api/admin/orders/:id/sms", requireAdmin, handle(async (req, res) => {
   res.json({ ...result, order });
 }));
 
-app.delete("/api/admin/orders/:id", requireAdmin, handle(async (req, res) => {
+app.delete("/api/admin/orders/:id", requireSuperAdmin, handle(async (req, res) => {
   const index = db.orders.findIndex((entry) => entry.id === req.params.id);
   if (index < 0) return fail(res, 404, "Order not found.");
   if (db.orders[index].status !== "cancelled") {
@@ -1069,24 +1069,24 @@ app.patch("/api/admin/users/:id", requireSuperAdmin, async (req, res) => {
   });
 });
 
-app.get("/api/admin/home-products", requireAdmin, async (req, res) => {
+app.get("/api/admin/home-products", requireSuperAdmin, async (req, res) => {
   const products = inventory.shopCatalog(db, { kind: "display" });
   res.json({ products });
 });
 
-app.post("/api/admin/home-products", requireAdmin, handle(async (req, res) => {
+app.post("/api/admin/home-products", requireSuperAdmin, handle(async (req, res) => {
   const product = inventory.createDisplayProduct(db, req.body || {}, uploadsDir);
   await store.save();
   res.status(201).json({ product });
 }));
 
-app.delete("/api/admin/home-products/:id", requireAdmin, handle(async (req, res) => {
+app.delete("/api/admin/home-products/:id", requireSuperAdmin, handle(async (req, res) => {
   const result = inventory.deleteDisplayProduct(db, req.params.id, uploadsDir);
   await store.save();
   res.json({ ok: true, ...result });
 }));
 
-app.post("/api/admin/home-products/:id/image", requireAdmin, handle(async (req, res) => {
+app.post("/api/admin/home-products/:id/image", requireSuperAdmin, handle(async (req, res) => {
   const product = db.products.find((entry) => entry.id === req.params.id && inventory.productKindOf(entry) === "display");
   if (!product) return fail(res, 404, "Home product not found.");
   const previous = product.image;
@@ -1104,12 +1104,12 @@ app.post("/api/admin/home-products/:id/image", requireAdmin, handle(async (req, 
 }));
 
 // Admin Products page: every product, including inventory styles hidden from the online shop.
-app.get("/api/admin/products", requireAdmin, async (req, res) => {
+app.get("/api/admin/products", requireSuperAdmin, async (req, res) => {
   const products = inventory.shopCatalog(db, { kind: "sellable", includeUnlisted: true });
   res.json({ products: withPublicImages(products) });
 });
 
-app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
+app.patch("/api/admin/products/:id", requireSuperAdmin, handle(async (req, res) => {
   const product = db.products.find((entry) => entry.id === req.params.id);
   if (product) {
     if (req.body.name) product.name = String(req.body.name).trim().slice(0, 80);
@@ -1182,19 +1182,19 @@ app.patch("/api/admin/products/:id", requireAdmin, handle(async (req, res) => {
   res.json({ product: updated });
 }));
 
-app.put("/api/admin/catalog-order", requireAdmin, handle(async (req, res) => {
+app.put("/api/admin/catalog-order", requireSuperAdmin, handle(async (req, res) => {
   const products = inventory.setCatalogOrder(db, req.body && req.body.ids, req.body && req.body.featured);
   await store.save();
   res.json({ products, ok: true });
 }));
 
-app.get("/api/admin/home-collections", requireAdmin, async (req, res) => {
+app.get("/api/admin/home-collections", requireSuperAdmin, async (req, res) => {
   res.json({ collections: home.listCollections(db) });
 });
 
 app.patch(
   "/api/admin/home-collections/:id",
-  requireAdmin,
+  requireSuperAdmin,
   express.json({ limit: "3mb" }),
   handle(async (req, res) => {
     const collection = home.updateCollection(db, req.params.id, req.body || {}, uploadsDir);
@@ -1203,11 +1203,11 @@ app.patch(
   })
 );
 
-app.get("/api/admin/posts", requireAdmin, async (req, res) => {
+app.get("/api/admin/posts", requireSuperAdmin, async (req, res) => {
   res.json({ posts: db.posts });
 });
 
-app.patch("/api/admin/posts/:id", requireAdmin, async (req, res) => {
+app.patch("/api/admin/posts/:id", requireSuperAdmin, async (req, res) => {
   const post = db.posts.find((entry) => entry.id === req.params.id);
   if (!post) return fail(res, 404, "Note not found.");
   if (!["published", "hidden"].includes(req.body.status)) return fail(res, 400, "Unknown status.");
@@ -1288,7 +1288,7 @@ app.post("/api/inventory", requireAdmin, handle(async (req, res) => {
   res.status(201).json({ item });
 }));
 
-app.post("/api/inventory/import-catalog", requireAdmin, handle(async (req, res) => {
+app.post("/api/inventory/import-catalog", requireSuperAdmin, handle(async (req, res) => {
   const result = inventory.importCatalogProducts(db);
   await store.save();
   res.json({
@@ -1307,7 +1307,7 @@ app.get("/api/inventory/categories", requireAdmin, async (req, res) => {
   });
 });
 
-app.post("/api/inventory/categories", requireAdmin, handle(async (req, res) => {
+app.post("/api/inventory/categories", requireSuperAdmin, handle(async (req, res) => {
   const category = inventory.addCategory(db, req.body && req.body.name, req.body && req.body.audiences);
   await store.save();
   res.status(201).json({
@@ -1345,7 +1345,7 @@ app.delete("/api/inventory/categories", requireSuperAdmin, handle(async (req, re
   });
 }));
 
-app.post("/api/inventory/:id/sizes", requireAdmin, handle(async (req, res) => {
+app.post("/api/inventory/:id/sizes", requireSuperAdmin, handle(async (req, res) => {
   const result = inventory.addSizes(db, req.params.id, req.body && req.body.sizes, {
     stock: req.body && req.body.stock,
   });
@@ -1353,7 +1353,7 @@ app.post("/api/inventory/:id/sizes", requireAdmin, handle(async (req, res) => {
   res.status(201).json(result);
 }));
 
-app.get("/api/labels", requireAdmin, handle(async (req, res) => {
+app.get("/api/labels", requireSuperAdmin, handle(async (req, res) => {
   res.json({
     items: labels.listDrafts(db, {
       q: req.query.q,
@@ -1363,29 +1363,29 @@ app.get("/api/labels", requireAdmin, handle(async (req, res) => {
   });
 }));
 
-app.post("/api/labels", requireAdmin, express.json({ limit: "3mb" }), handle(async (req, res) => {
+app.post("/api/labels", requireSuperAdmin, express.json({ limit: "3mb" }), handle(async (req, res) => {
   const draft = labels.createDraft(db, uploadsDir, req.body || {});
   await store.save();
   res.status(201).json({ item: draft });
 }));
 
-app.patch("/api/labels/:id", requireAdmin, express.json({ limit: "3mb" }), handle(async (req, res) => {
+app.patch("/api/labels/:id", requireSuperAdmin, express.json({ limit: "3mb" }), handle(async (req, res) => {
   const draft = labels.updateDraft(db, uploadsDir, req.params.id, req.body || {});
   await store.save();
   res.json({ item: draft });
 }));
 
-app.delete("/api/labels/:id", requireAdmin, handle(async (req, res) => {
+app.delete("/api/labels/:id", requireSuperAdmin, handle(async (req, res) => {
   labels.deleteDraft(db, req.params.id, uploadsDir);
   await store.save();
   res.json({ ok: true });
 }));
 
-app.post("/api/labels/barcodes/batch", requireAdmin, handle(async (req, res) => {
+app.post("/api/labels/barcodes/batch", requireSuperAdmin, handle(async (req, res) => {
   res.json(labels.barcodesBatch(db, req.body && req.body.ids));
 }));
 
-app.post("/api/labels/convert", requireAdmin, handle(async (req, res) => {
+app.post("/api/labels/convert", requireSuperAdmin, handle(async (req, res) => {
   const result = labels.convertDrafts(db, uploadsDir, req.body || {});
   await store.save();
   res.status(201).json(result);
@@ -1397,7 +1397,7 @@ app.get("/api/inventory/by-barcode/:code", requireAdmin, async (req, res) => {
   res.json({ item });
 });
 
-app.post("/api/inventory/barcodes/batch", requireAdmin, async (req, res) => {
+app.post("/api/inventory/barcodes/batch", requireSuperAdmin, async (req, res) => {
   const ids = Array.isArray(req.body.ids) ? req.body.ids.slice(0, 200) : [];
   if (!ids.length) return fail(res, 400, "Choose at least one item.");
   const items = [];
@@ -1425,13 +1425,13 @@ app.get("/api/inventory/:id", requireAdmin, async (req, res) => {
   res.json({ item });
 });
 
-app.patch("/api/inventory/:id", requireAdmin, handle(async (req, res) => {
+app.patch("/api/inventory/:id", requireSuperAdmin, handle(async (req, res) => {
   const item = inventory.updateItem(db, req.params.id, req.body || {});
   await store.save();
   res.json({ item });
 }));
 
-app.delete("/api/inventory/:id", requireAdmin, handle(async (req, res) => {
+app.delete("/api/inventory/:id", requireSuperAdmin, handle(async (req, res) => {
   inventory.deleteItem(db, req.params.id, uploadsDir);
   await store.save();
   res.json({ ok: true });
@@ -1476,13 +1476,13 @@ app.post("/api/inventory/:id/images", requireAdmin, express.json({ limit: "3mb" 
   res.json({ item });
 }));
 
-app.post("/api/inventory/:id/images/restore-originals", requireAdmin, handle(async (req, res) => {
+app.post("/api/inventory/:id/images/restore-originals", requireSuperAdmin, handle(async (req, res) => {
   const item = inventory.restoreItemImageOriginals(db, req.params.id, uploadsDir);
   await store.save();
   res.json({ item });
 }));
 
-app.delete("/api/inventory/:id/images/:index", requireAdmin, handle(async (req, res) => {
+app.delete("/api/inventory/:id/images/:index", requireSuperAdmin, handle(async (req, res) => {
   const item = inventory.removeItemImageAt(db, req.params.id, uploadsDir, req.params.index);
   await store.save();
   res.json({ item });
@@ -1587,7 +1587,7 @@ app.get("/api/pos/sales/:id", requireAdmin, handle(async (req, res) => {
   res.json({ sale });
 }));
 
-app.delete("/api/pos/sales/:id", requireAdmin, handle(async (req, res) => {
+app.delete("/api/pos/sales/:id", requireSuperAdmin, handle(async (req, res) => {
   const restoreStock = req.query.restoreStock !== "0" && req.body?.restoreStock !== false;
   const { sale } = pos.deleteSale(db, req.params.id, { restoreStock });
   await store.save();
