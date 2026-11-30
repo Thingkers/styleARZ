@@ -53,6 +53,7 @@ rsync -az --delete \
   --exclude 'app.zip' \
   --exclude 'posInventory.mov' \
   --exclude 'marketing/fb-demo/__pycache__' \
+  --exclude 'accounting' \
   -e "ssh ${SSH_OPTS[*]}" \
   "$ROOT/" "$USER@$HOST:$REMOTE/"
 
