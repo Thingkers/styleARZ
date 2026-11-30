@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money } from "../../format";
-import { QUICK_SIZES } from "./inventoryUtils";
 import { enhancePhotoSafe } from "./enhancePhoto";
+import QuickSizePicker from "./QuickSizePicker";
 
 const MAX_EDGE = 1600;
 const MAX_BYTES = 1.9 * 1024 * 1024;
-const SIZE_CHIPS = [...QUICK_SIZES.filter((size) => size !== "One"), "Custom"];
 
 function toJpeg(source, width, height) {
   const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
@@ -52,8 +51,6 @@ export default function LabelCapture() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
-  const [customSize, setCustomSize] = useState("");
-  const [sizeMode, setSizeMode] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,21 +149,8 @@ export default function LabelCapture() {
     setName("");
     setPrice("");
     setSize("");
-    setCustomSize("");
-    setSizeMode("");
     setNote("");
     setError("");
-  }
-
-  function pickSize(chip) {
-    if (chip === "Custom") {
-      setSizeMode("Custom");
-      setSize(customSize);
-      return;
-    }
-    setSizeMode(chip);
-    setSize(chip);
-    setCustomSize("");
   }
 
   async function save() {
@@ -183,7 +167,7 @@ export default function LabelCapture() {
       setError("Enter a price.");
       return;
     }
-    const finalSize = sizeMode === "Custom" ? customSize.trim() : size;
+    const finalSize = String(size || "").trim();
     setBusy(true);
     setError("");
     try {
@@ -277,32 +261,7 @@ export default function LabelCapture() {
                 onChange={(event) => setPrice(event.target.value)}
               />
             </label>
-            <div className="ql-sizes" role="group" aria-label="Size">
-              {SIZE_CHIPS.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  className={sizeMode === chip ? "on" : ""}
-                  onClick={() => pickSize(chip)}
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-            {sizeMode === "Custom" && (
-              <label>
-                Custom size
-                <input
-                  value={customSize}
-                  onChange={(event) => {
-                    setCustomSize(event.target.value);
-                    setSize(event.target.value);
-                  }}
-                  placeholder="e.g. 32, Free size"
-                  maxLength={20}
-                />
-              </label>
-            )}
+            <QuickSizePicker value={size} onChange={setSize} theme="dark" />
             <label>
               Note <em className="muted">(optional)</em>
               <input

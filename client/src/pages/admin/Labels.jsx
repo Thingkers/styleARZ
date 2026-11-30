@@ -3,17 +3,13 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { money, prettyDateTime } from "../../format";
 import { Empty, Loading, Modal } from "../../components/ui";
-import { CATEGORIES, allowedAudiencesForCategory, barcodeSrc, categoryName, sizesForCategory } from "./inventoryUtils";
+import { CATEGORIES, allowedAudiencesForCategory, barcodeSrc, categoryName } from "./inventoryUtils";
 import CategoryField from "./CategoryField";
+import QuickSizePicker from "./QuickSizePicker";
 import { labelOrientation, printAlignmentTest, printQuickLabels, resolveLabelPreset } from "./printLabels";
 import { loadPrinterSettings, paperFromJob } from "./printerSettings";
 import LabelPaperPicker from "./LabelPaperPicker";
 import PrinterSetupHelp from "./PrinterSetupHelp";
-
-/** Size chips for a category: waist sizes for pants/jeans, letter sizes otherwise. */
-function sizeChipsFor(category) {
-  return [...sizesForCategory(category).filter((size) => size !== "One"), "Custom"];
-}
 
 function todayIso() {
   const now = new Date();
@@ -45,17 +41,12 @@ function LabelFace({ label, shape, turned }) {
 }
 
 function emptyEdit(item) {
-  const size = item?.size || "";
-  const chips = sizeChipsFor(item?.category || "");
-  const custom = Boolean(size) && !chips.includes(size);
   return {
     name: item?.name || "",
     price: item ? String(item.price) : "",
     category: item?.category || "",
-    size,
+    size: item?.size || "",
     note: item?.note || "",
-    customSize: custom ? size : "",
-    sizeMode: custom ? "Custom" : size,
   };
 }
 
@@ -307,7 +298,7 @@ export default function Labels() {
       setError("Enter a valid price.");
       return;
     }
-    const size = editForm.sizeMode === "Custom" ? editForm.customSize.trim() : editForm.sizeMode || editForm.size;
+    const size = String(editForm.size || "").trim();
     setBusy(true);
     setError("");
     try {
@@ -592,94 +583,99 @@ export default function Labels() {
       )}
 
       {editItem && (
-        <Modal title={`Edit ${editItem.barcode}`} onClose={() => setEditItem(null)}>
-          <form className="ql-convert" onSubmit={saveEdit}>
-            <div className="ql-edit-photo">
-              {editItem.image ? <img src={editItem.image} alt="" /> : <span className="muted">No photo</span>}
+        <Modal title={`Edit ${editItem.barcode}`} className="modal-wide" onClose={() => setEditItem(null)}>
+          <form className="ql-edit-layout" onSubmit={saveEdit}>
+            <div className="ql-edit-media">
+              <div className="ql-edit-photo">
+                {editItem.image ? <img src={editItem.image} alt={editForm.name || editItem.barcode} /> : <span className="muted">No photo</span>}
+              </div>
+              <dl className="ql-edit-meta">
+                <div>
+                  <dt>Barcode</dt>
+                  <dd><code>{editItem.barcode}</code></dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>{editItem.status === "converted" ? "Converted to inventory" : "Draft"}</dd>
+                </div>
+                {editItem.createdAt ? (
+                  <div>
+                    <dt>Added</dt>
+                    <dd>{prettyDateTime(editItem.createdAt)}</dd>
+                  </div>
+                ) : null}
+                {editItem.printedAt ? (
+                  <div>
+                    <dt>Last printed</dt>
+                    <dd>{prettyDateTime(editItem.printedAt)}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>Summary</dt>
+                  <dd>
+                    {[
+                      editForm.category || "No category",
+                      editForm.size ? `Size ${editForm.size}` : "No size",
+                      editForm.price !== "" ? money(Number(editForm.price) || 0) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                </div>
+              </dl>
             </div>
-            <label>
-              Product name <em className="muted">(optional)</em>
-              <input
-                maxLength={120}
-                value={editForm.name}
-                onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
-                placeholder="Skip if you will name it later"
-              />
-            </label>
-            <label>
-              Price (৳)
-              <input
-                required
-                type="number"
-                inputMode="numeric"
-                min="0"
-                value={editForm.price}
-                onChange={(event) => setEditForm({ ...editForm, price: event.target.value })}
-              />
-            </label>
-            <CategoryField
-              label="Category"
-              value={editForm.category}
-              categories={categoryList}
-              onAdd={addCategory}
-              emptyLabel="No category yet"
-              onChange={(category) =>
-                setEditForm((current) => {
-                  const chips = sizeChipsFor(category);
-                  const sizeValue = current.sizeMode === "Custom" ? current.customSize.trim() : current.sizeMode || current.size;
-                  const keep = !sizeValue || chips.includes(sizeValue) || current.sizeMode === "Custom";
-                  return keep
-                    ? { ...current, category }
-                    : { ...current, category, size: "", sizeMode: "", customSize: "" };
-                })
-              }
-            />
-            <div className="ql-sizes light" role="group" aria-label="Size">
-              {sizeChipsFor(editForm.category).map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  className={(editForm.sizeMode || editForm.size) === chip ? "on" : ""}
-                  onClick={() =>
-                    setEditForm((current) => ({
-                      ...current,
-                      sizeMode: chip,
-                      size: chip === "Custom" ? current.customSize : chip,
-                    }))
-                  }
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-            {editForm.sizeMode === "Custom" && (
+
+            <div className="ql-edit-fields">
               <label>
-                Custom size
+                Product name <em className="muted">(optional)</em>
                 <input
-                  value={editForm.customSize}
-                  onChange={(event) =>
-                    setEditForm({ ...editForm, customSize: event.target.value, size: event.target.value })
-                  }
-                  maxLength={20}
+                  maxLength={120}
+                  value={editForm.name}
+                  onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                  placeholder="Skip if you will name it later"
                 />
               </label>
-            )}
-            <label>
-              Note <em className="muted">(optional)</em>
-              <input
-                maxLength={120}
-                value={editForm.note}
-                onChange={(event) => setEditForm({ ...editForm, note: event.target.value })}
+              <label>
+                Price (৳)
+                <input
+                  required
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  value={editForm.price}
+                  onChange={(event) => setEditForm({ ...editForm, price: event.target.value })}
+                />
+              </label>
+              <CategoryField
+                label="Category"
+                value={editForm.category}
+                categories={categoryList}
+                onAdd={addCategory}
+                emptyLabel="No category yet"
+                onChange={(category) => setEditForm((current) => ({ ...current, category }))}
               />
-            </label>
-            {error && <p className="error">{error}</p>}
-            <div className="ql-form-actions">
-              <button type="button" className="btn line" onClick={() => setEditItem(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn solid" disabled={busy}>
-                {busy ? "Saving…" : "Save changes"}
-              </button>
+              <QuickSizePicker
+                value={editForm.size}
+                onChange={(size) => setEditForm((current) => ({ ...current, size }))}
+                theme="light"
+              />
+              <label>
+                Note <em className="muted">(optional)</em>
+                <input
+                  maxLength={120}
+                  value={editForm.note}
+                  onChange={(event) => setEditForm({ ...editForm, note: event.target.value })}
+                />
+              </label>
+              {error && <p className="error">{error}</p>}
+              <div className="ql-form-actions">
+                <button type="button" className="btn line" onClick={() => setEditItem(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn solid" disabled={busy}>
+                  {busy ? "Saving…" : "Save changes"}
+                </button>
+              </div>
             </div>
           </form>
         </Modal>

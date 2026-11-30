@@ -23,8 +23,25 @@ export const CATEGORY_AUDIENCE_RULES = {
   Accessories: ["Men", "Women", "Children", "Unisex"],
 };
 export const CATEGORIES = Object.keys(CATEGORY_AUDIENCE_RULES);
-export const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One", "Free"];
-export const WAIST_SIZES = ["28", "30", "32", "34", "36", "38", "40", "42", "44"];
+export const QUICK_SIZES = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "One", "Free"];
+export const WAIST_SIZES = ["26", "28", "30", "32", "34", "36", "38", "40", "42", "44"];
+export const KIDS_AGE_SIZES = [
+  "0-6M",
+  "6-12M",
+  "1-2Y",
+  "2-3Y",
+  "3-4Y",
+  "5-6Y",
+  "7-8Y",
+  "9-10Y",
+  "11-12Y",
+  "13-14Y",
+];
+export const QUICK_SIZE_GROUPS = [
+  { id: "standard", label: "Standard (Men / Women)", sizes: ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "Free"] },
+  { id: "waist", label: "Waist / Numeric", sizes: WAIST_SIZES },
+  { id: "kids", label: "Kids (Age)", sizes: KIDS_AGE_SIZES },
+];
 
 const WAIST_CATEGORY = /pant|trouser|jean|chino|bottom/i;
 
