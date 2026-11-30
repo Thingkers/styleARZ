@@ -1640,6 +1640,12 @@ app.post("/api/pos/sales/sync", requireAdmin, handle(async (req, res) => {
 }));
 
 /* ---- Income, Expense & Profit/Loss Management ---- */
+// Accounting moved to its own app (accountings.stylearz.com) with its own database.
+// These retired routes no longer read or write accounting data here.
+app.use(["/api/admin/expenses", "/api/admin/finance"], (req, res) => {
+  res.status(410).json({ error: "Accounting has moved to https://accountings.stylearz.com" });
+});
+
 app.get("/api/admin/expenses/categories", requireAdmin, handle(async (req, res) => {
   const changed = expenses.ensureExpenseCollections(db);
   if (changed) await store.save();

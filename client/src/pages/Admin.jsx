@@ -18,8 +18,17 @@ import PosSales from "./admin/PosSales";
 import Settings from "./admin/Settings";
 import PrinterRolls from "./admin/PrinterRolls";
 import ProductDetails from "./admin/ProductDetails";
-import IncomeExpense from "./admin/IncomeExpense";
 import { printPackingSlip } from "./admin/printPackingSlip";
+
+// Accounting now lives in its own app with its own database.
+const ACCOUNTING_URL = "https://accountings.stylearz.com";
+
+function ExternalRedirect({ url }) {
+  useEffect(() => {
+    window.location.replace(url);
+  }, [url]);
+  return <p className="muted">Opening Accounting…</p>;
+}
 import UsbScanner from "./admin/UsbScanner";
 import Offers from "./admin/Offers";
 import Messages from "./admin/Messages";
@@ -88,12 +97,7 @@ const ADMIN_SECTIONS = [
       path.startsWith("/admin/accounting") ||
       path.startsWith("/admin/expenses"),
     links: [
-      { to: "/admin/accounting", tabMatch: "pnl", label: "Profit & Loss", hint: "Income statement & PDF" },
-      { to: "/admin/accounting?tab=accounts", tabMatch: "accounts", label: "Accounts & Balances", hint: "Cash, bank & transfers" },
-      { to: "/admin/accounting?tab=ledger", tabMatch: "ledger", label: "General Ledger", hint: "Credit, debit & CSV" },
-      { to: "/admin/accounting?tab=expenses", tabMatch: "expenses", label: "Expenses", hint: "Shop bills & receipts" },
-      { to: "/admin/accounting?tab=income", tabMatch: "income", label: "Other Income", hint: "Non-sales & capital" },
-      { to: "/admin/accounting?tab=categories", tabMatch: "categories", label: "Categories", hint: "Expense groups" },
+      { to: ACCOUNTING_URL, external: true, label: "Open Accounting", hint: "P&L, ledger, expenses & accounts" },
     ],
   },
   {
@@ -189,20 +193,20 @@ function AdminAccordionNav({ owner }) {
             </button>
             <div className="admin-acc-panel" hidden={!open}>
               {section.links.map((link) => {
-                const currentTab = new URLSearchParams(location.search).get("tab") || "pnl";
-                const onAccounting =
-                  path.startsWith("/admin/accounting") || path.startsWith("/admin/expenses");
+                if (link.external) {
+                  return (
+                    <a key={link.to} href={link.to} className="admin-acc-link">
+                      <strong>{link.label}</strong>
+                      {link.hint ? <span>{link.hint}</span> : null}
+                    </a>
+                  );
+                }
                 return (
                   <NavLink
                     key={link.to}
                     to={link.to}
                     end={Boolean(link.end)}
-                    className={({ isActive }) => {
-                      const activeLink = link.tabMatch
-                        ? onAccounting && currentTab === link.tabMatch
-                        : isActive;
-                      return `admin-acc-link${activeLink ? " is-active" : ""}`;
-                    }}
+                    className={({ isActive }) => `admin-acc-link${isActive ? " is-active" : ""}`}
                   >
                     <strong>{link.label}</strong>
                     {link.hint ? <span>{link.hint}</span> : null}
@@ -244,16 +248,9 @@ function AdminShell() {
           </p>
         </div>
         <div className="admin-dash-head-right">
-          <NavLink
-            to="/admin/accounting"
-            className={({ isActive }) =>
-              `admin-dash-acct-link${
-                isActive || location.pathname.startsWith("/admin/expenses") ? " is-active" : ""
-              }`
-            }
-          >
+          <a className="admin-dash-acct-link" href={ACCOUNTING_URL}>
             Accounting
-          </NavLink>
+          </a>
           <div className="admin-dash-badge">{owner ? "Superadmin" : "Admin"}</div>
         </div>
       </header>
@@ -275,8 +272,8 @@ function AdminShell() {
             <Route path="barcodes" element={<Barcodes />} />
             <Route path="printer" element={<PrinterRolls />} />
             <Route path="pos-sales" element={<PosSales />} />
-            <Route path="accounting" element={<IncomeExpense />} />
-            <Route path="expenses" element={<IncomeExpense />} />
+            <Route path="accounting" element={<ExternalRedirect url={ACCOUNTING_URL} />} />
+            <Route path="expenses" element={<ExternalRedirect url={ACCOUNTING_URL} />} />
             <Route path="products" element={<Products />} />
             <Route path="product-details" element={<ProductDetails />} />
             <Route path="orders" element={<Orders />} />
@@ -459,7 +456,7 @@ function Overview() {
           <strong>POS sales</strong>
           <span>Receipts and invoices</span>
         </Link>
-        <Link to="/admin/accounting" className="admin-quick-card">
+        <a href={ACCOUNTING_URL} className="admin-quick-card">
           <strong>Accounting</strong>
           <span>Accounts, Ledger &amp; P&amp;L</span>
         </Link>
