@@ -75,12 +75,25 @@ const ADMIN_SECTIONS = [
     label: "Sales",
     match: (path) =>
       path.startsWith("/admin/pos-sales") ||
-      path.startsWith("/admin/orders") ||
-      path.startsWith("/admin/expenses"),
+      path.startsWith("/admin/orders"),
     links: [
       { to: "/admin/pos-sales", label: "POS sales", hint: "Receipts & deletes" },
       { to: "/admin/orders", label: "Orders", hint: "Online checkout" },
-      { to: "/admin/expenses", label: "Accounting", hint: "Accounts, Ledger & P&L" },
+    ],
+  },
+  {
+    id: "accounting",
+    label: "Accounting",
+    match: (path) =>
+      path.startsWith("/admin/accounting") ||
+      path.startsWith("/admin/expenses"),
+    links: [
+      { to: "/admin/accounting", tabMatch: "pnl", label: "Profit & Loss", hint: "Income statement & PDF" },
+      { to: "/admin/accounting?tab=accounts", tabMatch: "accounts", label: "Accounts & Balances", hint: "Cash, bank & transfers" },
+      { to: "/admin/accounting?tab=ledger", tabMatch: "ledger", label: "General Ledger", hint: "Credit, debit & CSV" },
+      { to: "/admin/accounting?tab=expenses", tabMatch: "expenses", label: "Expenses", hint: "Shop bills & receipts" },
+      { to: "/admin/accounting?tab=income", tabMatch: "income", label: "Other Income", hint: "Non-sales & capital" },
+      { to: "/admin/accounting?tab=categories", tabMatch: "categories", label: "Categories", hint: "Expense groups" },
     ],
   },
   {
@@ -175,17 +188,27 @@ function AdminAccordionNav({ owner }) {
               <span className="admin-acc-chevron" aria-hidden="true" />
             </button>
             <div className="admin-acc-panel" hidden={!open}>
-              {section.links.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  end={Boolean(link.end)}
-                  className={({ isActive }) => `admin-acc-link${isActive ? " is-active" : ""}`}
-                >
-                  <strong>{link.label}</strong>
-                  {link.hint ? <span>{link.hint}</span> : null}
-                </NavLink>
-              ))}
+              {section.links.map((link) => {
+                const currentTab = new URLSearchParams(location.search).get("tab") || "pnl";
+                const onAccounting =
+                  path.startsWith("/admin/accounting") || path.startsWith("/admin/expenses");
+                return (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    end={Boolean(link.end)}
+                    className={({ isActive }) => {
+                      const activeLink = link.tabMatch
+                        ? onAccounting && currentTab === link.tabMatch
+                        : isActive;
+                      return `admin-acc-link${activeLink ? " is-active" : ""}`;
+                    }}
+                  >
+                    <strong>{link.label}</strong>
+                    {link.hint ? <span>{link.hint}</span> : null}
+                  </NavLink>
+                );
+              })}
             </div>
           </div>
         );
@@ -220,7 +243,19 @@ function AdminShell() {
               : "Staff — inventory, sales, and storefront day-to-day."}
           </p>
         </div>
-        <div className="admin-dash-badge">{owner ? "Superadmin" : "Admin"}</div>
+        <div className="admin-dash-head-right">
+          <NavLink
+            to="/admin/accounting"
+            className={({ isActive }) =>
+              `admin-dash-acct-link${
+                isActive || location.pathname.startsWith("/admin/expenses") ? " is-active" : ""
+              }`
+            }
+          >
+            Accounting
+          </NavLink>
+          <div className="admin-dash-badge">{owner ? "Superadmin" : "Admin"}</div>
+        </div>
       </header>
 
       <div className="admin-dash-layout">
@@ -240,6 +275,7 @@ function AdminShell() {
             <Route path="barcodes" element={<Barcodes />} />
             <Route path="printer" element={<PrinterRolls />} />
             <Route path="pos-sales" element={<PosSales />} />
+            <Route path="accounting" element={<IncomeExpense />} />
             <Route path="expenses" element={<IncomeExpense />} />
             <Route path="products" element={<Products />} />
             <Route path="product-details" element={<ProductDetails />} />
@@ -423,7 +459,7 @@ function Overview() {
           <strong>POS sales</strong>
           <span>Receipts and invoices</span>
         </Link>
-        <Link to="/admin/expenses" className="admin-quick-card">
+        <Link to="/admin/accounting" className="admin-quick-card">
           <strong>Accounting</strong>
           <span>Accounts, Ledger &amp; P&amp;L</span>
         </Link>

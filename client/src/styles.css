@@ -2100,6 +2100,36 @@ textarea {
   color: var(--muted);
 }
 
+.admin-dash-head-right {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.admin-dash-acct-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.admin-dash-acct-link:hover,
+.admin-dash-acct-link.is-active {
+  background: var(--brand, #ff6600);
+  border-color: var(--brand, #ff6600);
+  color: #fff;
+}
+
 .admin-dash-badge {
   flex: 0 0 auto;
   padding: 0.35rem 0.75rem;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../../api";
 import { money } from "../../format";
 import { Loading, Modal } from "../../components/ui";
@@ -129,9 +130,20 @@ function exportLedgerCsv(entries, filename) {
   URL.revokeObjectURL(url);
 }
 
+const VALID_TABS = new Set(["pnl", "accounts", "ledger", "expenses", "income", "categories"]);
+
 export default function IncomeExpense() {
   const initialRange = useMemo(() => rangeForPreset("monthly"), []);
-  const [tab, setTab] = useState("pnl"); // "pnl" | "accounts" | "ledger" | "expenses" | "income" | "categories"
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const tab = VALID_TABS.has(urlTab) ? urlTab : "pnl";
+  const setTab = useCallback(
+    (nextTab) => {
+      const normalized = VALID_TABS.has(nextTab) ? nextTab : "pnl";
+      setSearchParams(normalized === "pnl" ? {} : { tab: normalized }, { replace: true });
+    },
+    [setSearchParams]
+  );
 
   // Shared P&L period & filters
   const [preset, setPreset] = useState("monthly");
