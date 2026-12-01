@@ -113,7 +113,7 @@ function useUsbScanner(onScan) {
   }, []);
 }
 
-function ScannerPanel({ onBarcode, onPick, busy, cart, onOpenCart }) {
+function ScannerPanel({ onBarcode, onPick, onAddNew, busy, cart, onOpenCart }) {
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
   const callbackRef = useRef(onBarcode);
@@ -176,6 +176,7 @@ function ScannerPanel({ onBarcode, onPick, busy, cart, onOpenCart }) {
   return (
     <section className="pos-scan-panel">
       <ProductSearch onPick={onPick} busy={busy} autofocus />
+      {onAddNew && <NewItemQuickAdd onAdd={onAddNew} disabled={busy} />}
       <AddedItems cart={cart || []} onOpenCart={onOpenCart} />
       <div className={`pos-camera ${cameraOn ? "is-on" : ""}`}>
         <video ref={videoRef} muted playsInline aria-label="Barcode camera preview" />
@@ -1287,6 +1288,12 @@ export default function Pos() {
     flushOutbox({ includeConflicts: true }).then(reportFlush);
   }
 
+  function addNewItem(newLine) {
+    setCart((current) => [...current, newLine]);
+    setError("");
+    setNotice(`${newLine.name} added to cart (will be added to inventory on sale).`);
+  }
+
   const cartPanel = (
     <section className="pos-card">
       <div className="pos-section-title">
@@ -1297,14 +1304,7 @@ export default function Pos() {
         </span>
       </div>
       {mode === "dual" && <ProductSearch onPick={addItem} busy={busy} />}
-      <NewItemQuickAdd
-        disabled={busy}
-        onAdd={(newLine) => {
-          setCart((current) => [...current, newLine]);
-          setError("");
-          setNotice(`${newLine.name} added to cart (will be added to inventory on sale).`);
-        }}
-      />
+      <NewItemQuickAdd disabled={busy} onAdd={addNewItem} />
       <Cart cart={cart} setQty={setQty} remove={(itemId) => setCart((current) => current.filter((line) => line.itemId !== itemId))} />
     </section>
   );
@@ -1541,6 +1541,7 @@ export default function Pos() {
             <ScannerPanel
               onBarcode={addBarcode}
               onPick={addItem}
+              onAddNew={addNewItem}
               busy={busy}
               cart={cart}
               onOpenCart={() => setTab("cart")}
