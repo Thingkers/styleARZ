@@ -21,6 +21,13 @@ function money(value, label) {
   return Math.round(amount);
 }
 
+function qty(value, fallback = 1) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n < 1) throw httpError(400, "Number of items must be 1 or more.");
+  return Math.min(n, 999);
+}
+
 function newId() {
   return `lbl_${crypto.randomBytes(4).toString("hex")}`;
 }
@@ -111,6 +118,7 @@ function createDraft(db, uploadsDir, input = {}) {
   const note = text(input.note, 120);
   const name = text(input.name, 120);
   const category = text(input.category, 60);
+  const stock = qty(input.stock);
 
   // The photo is optional: staff can skip it and add one later.
   const id = newId();
@@ -126,6 +134,7 @@ function createDraft(db, uploadsDir, input = {}) {
     size,
     note,
     category,
+    stock,
     status: "draft",
     inventoryItemId: null,
     createdAt: now,
@@ -146,6 +155,7 @@ function updateDraft(db, uploadsDir, id, patch = {}) {
   if (patch.size !== undefined) draft.size = text(patch.size, 20);
   if (patch.category !== undefined) draft.category = text(patch.category, 60);
   if (patch.note !== undefined) draft.note = text(patch.note, 120);
+  if (patch.stock !== undefined) draft.stock = qty(patch.stock, draft.stock || 1);
   if (patch.image) {
     const previous = draft.image;
     draft.image = saveImageFromBase64(uploadsDir, draft.id, patch.image);
@@ -207,6 +217,7 @@ function barcodesBatch(db, ids) {
       size: draft.size,
       note: draft.note,
       category: draft.category || "",
+      stock: draft.stock || 1,
       status: draft.status,
       image: draft.image,
       createdAt: draft.createdAt,
@@ -230,10 +241,11 @@ function convertDrafts(db, uploadsDir, payload = {}) {
   const audience = inventory.AUDIENCES.includes(audienceRaw) ? audienceRaw : "";
   if (!audience) throw httpError(400, "Choose who it is for (Men, Women, Children, or Unisex).");
 
-  const stock =
-    payload.stock === undefined || payload.stock === ""
-      ? 1
-      : Math.max(0, Math.round(Number(payload.stock)) || 0);
+  // Single convert: use the form value. Batch convert: each label keeps its own number of items.
+  const stockOverride =
+    single && payload.stock !== undefined && payload.stock !== ""
+      ? Math.max(0, Math.round(Number(payload.stock)) || 0)
+      : null;
   const color = text(payload.color, 40);
   const listed = payload.listed === true;
 
@@ -288,7 +300,7 @@ function convertDrafts(db, uploadsDir, payload = {}) {
       category,
       audience,
       color,
-      stock,
+      stock: stockOverride !== null ? stockOverride : draft.stock || 1,
       notes: draft.note || text(payload.notes, 400),
       listed,
       image: "",

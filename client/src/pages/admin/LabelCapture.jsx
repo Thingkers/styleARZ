@@ -51,6 +51,7 @@ export default function LabelCapture() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
+  const [stock, setStock] = useState("1");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -149,6 +150,7 @@ export default function LabelCapture() {
     setName("");
     setPrice("");
     setSize("");
+    setStock("1");
     setNote("");
     setError("");
   }
@@ -168,6 +170,11 @@ export default function LabelCapture() {
       return;
     }
     const finalSize = String(size || "").trim();
+    const count = Math.floor(Number(stock));
+    if (!Number.isFinite(count) || count < 1) {
+      setError("Enter how many pieces you have (1 or more).");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -178,6 +185,7 @@ export default function LabelCapture() {
           name: name.trim(),
           price: amount,
           size: finalSize,
+          stock: count,
           note: note.trim(),
         },
       });
@@ -211,7 +219,7 @@ export default function LabelCapture() {
       {saved && (
         <div className="ql-saved" role="status">
           <strong>Saved {saved.barcode}</strong>
-          <span>{money(saved.price)}{saved.size ? ` · ${saved.size}` : ""}</span>
+          <span>{money(saved.price)}{saved.size ? ` · ${saved.size}` : ""} · {saved.stock || 1} pc{(saved.stock || 1) === 1 ? "" : "s"}</span>
         </div>
       )}
 
@@ -262,6 +270,26 @@ export default function LabelCapture() {
               />
             </label>
             <QuickSizePicker value={size} onChange={setSize} theme="dark" />
+            <label>
+              Number of items <em className="muted">(same shirt, how many pieces)</em>
+              <div className="ql-stock-row">
+                <button type="button" className="btn line" onClick={() => setStock(String(Math.max(1, (Number(stock) || 1) - 1)))}>
+                  −
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="999"
+                  step="1"
+                  value={stock}
+                  onChange={(event) => setStock(event.target.value)}
+                />
+                <button type="button" className="btn line" onClick={() => setStock(String(Math.min(999, (Number(stock) || 0) + 1)))}>
+                  +
+                </button>
+              </div>
+            </label>
             <label>
               Note <em className="muted">(optional)</em>
               <input

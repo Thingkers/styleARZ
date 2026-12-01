@@ -46,6 +46,7 @@ function emptyEdit(item) {
     price: item ? String(item.price) : "",
     category: item?.category || "",
     size: item?.size || "",
+    stock: item ? String(item.stock || 1) : "1",
     note: item?.note || "",
   };
 }
@@ -79,6 +80,7 @@ export default function Labels() {
     return { w: "38", h: "25" };
   });
   const [copies, setCopies] = useState("1");
+  const [perPiece, setPerPiece] = useState(() => localStorage.getItem("sa-ql-per-piece") !== "0");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,6 +121,9 @@ export default function Labels() {
   useEffect(() => {
     localStorage.setItem("sa-ql-orient", orientation);
   }, [orientation]);
+  useEffect(() => {
+    localStorage.setItem("sa-ql-per-piece", perPiece ? "1" : "0");
+  }, [perPiece]);
   useEffect(() => {
     localStorage.setItem("sa-ql-gap", topGap);
   }, [topGap]);
@@ -172,12 +177,13 @@ export default function Labels() {
         ...label,
         name: label.name || item.name || "",
       };
-      for (let copy = 0; copy < copiesEach; copy += 1) {
+      const pieces = perPiece ? Math.min(200, Math.max(1, Number(item.stock) || 1)) : copiesEach;
+      for (let copy = 0; copy < pieces; copy += 1) {
         rows.push({ key: `${item.id}-${copy}`, label: face });
       }
     });
     return rows;
-  }, [order, selected, labels, copies]);
+  }, [order, selected, labels, copies, perPiece]);
 
   useEffect(() => {
     const ids = [...selected].filter((id) => !labels[id]);
@@ -276,7 +282,7 @@ export default function Labels() {
       category: first.category || "Shirt",
       audience: "Unisex",
       color: "",
-      stock: "1",
+      stock: list.length === 1 ? String(first.stock || 1) : "1",
       listed: true,
     });
     setError("");
@@ -309,6 +315,7 @@ export default function Labels() {
           price: amount,
           category: editForm.category,
           size,
+          stock: Math.max(1, Math.floor(Number(editForm.stock)) || 1),
           note: editForm.note.trim(),
         },
       });
@@ -404,17 +411,23 @@ export default function Labels() {
               onTopGapChange={setTopGap}
               shopJob={shopJob}
             />
-            <label>
-              Copies of each label
-              <input
-                type="number"
-                min="1"
-                max="20"
-                inputMode="numeric"
-                value={copies}
-                onChange={(event) => setCopies(event.target.value)}
-              />
+            <label className="inv-check">
+              <input type="checkbox" checked={perPiece} onChange={(event) => setPerPiece(event.target.checked)} />
+              One label per piece (uses Number of items)
             </label>
+            {!perPiece && (
+              <label>
+                Copies of each label
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  inputMode="numeric"
+                  value={copies}
+                  onChange={(event) => setCopies(event.target.value)}
+                />
+              </label>
+            )}
             <div className="label-print-actions">
               <button
                 type="button"
@@ -507,6 +520,7 @@ export default function Labels() {
                             {[item.name ? item.barcode : null, item.size, prettyDateTime(item.createdAt), item.status === "converted" ? "in inventory" : null]
                               .filter(Boolean)
                               .join(" · ")}
+                            {(item.stock || 1) > 1 ? ` · ×${item.stock} pcs` : ""}
                           </small>
                         </span>
                         <span className="ql-choice-price">{money(item.price)}</span>
@@ -660,6 +674,17 @@ export default function Labels() {
                 theme="light"
               />
               <label>
+                Number of items
+                <input
+                  type="number"
+                  min="1"
+                  max="999"
+                  inputMode="numeric"
+                  value={editForm.stock}
+                  onChange={(event) => setEditForm({ ...editForm, stock: event.target.value })}
+                />
+              </label>
+              <label>
                 Note <em className="muted">(optional)</em>
                 <input
                   maxLength={120}
@@ -739,15 +764,19 @@ export default function Labels() {
                 maxLength={40}
               />
             </label>
-            <label>
-              Stock
-              <input
-                type="number"
-                min="0"
-                value={convertForm.stock}
-                onChange={(event) => setConvertForm({ ...convertForm, stock: event.target.value })}
-              />
-            </label>
+            {convertSingle ? (
+              <label>
+                Stock
+                <input
+                  type="number"
+                  min="0"
+                  value={convertForm.stock}
+                  onChange={(event) => setConvertForm({ ...convertForm, stock: event.target.value })}
+                />
+              </label>
+            ) : (
+              <p className="muted">Each label keeps its own number of items as stock.</p>
+            )}
             <label className="inv-check">
               <input
                 type="checkbox"

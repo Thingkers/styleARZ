@@ -11826,3 +11826,15 @@ label.inv-photo-frame:hover {
 
 
 
+
+.ql-stock-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  gap: 8px;
+  align-items: stretch;
+}
+.ql-stock-row input {
+  text-align: center;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
